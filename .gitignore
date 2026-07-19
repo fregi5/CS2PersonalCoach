@@ -1,0 +1,5 @@
+node_modules/
+*.dem
+*.exe
+services/demo-parser-go/demoparser
+services/demo-parser-go/*.json

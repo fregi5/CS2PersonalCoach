@@ -1,0 +1,429 @@
+{
+  "verificationStatus": "pending_client_verification",
+  "sourceDemoSha256": "9d9e41652d308c0ec612223831a20dc9b883c9060e5919f0506e630bc09e2c00",
+  "matchId": "9d9e41652d308c0ec612223831a20dc9b883c9060e5919f0506e630bc09e2c00",
+  "generatedFrom": "json/9214543212454230284_0.stable.run1.json",
+  "categories": {
+    "kills": [
+      {
+        "round": 1,
+        "tick": 1814,
+        "demoFrame": 1846,
+        "demoTimeMs": 28343,
+        "eventType": "elimination",
+        "players": {
+          "attacker": {
+            "id": "76561199470147542",
+            "name": "qsmwddsg"
+          },
+          "victim": {
+            "id": "76561199076546263",
+            "name": "来杯可口"
+          }
+        },
+        "weaponOrUtility": "USP-S",
+        "position": {
+          "x": 153.4415740966797,
+          "y": -1433.385986328125,
+          "z": -175.96875
+        },
+        "projectileCorrelationStatus": "not_applicable"
+      },
+      {
+        "round": 1,
+        "tick": 2192,
+        "demoFrame": 2224,
+        "demoTimeMs": 34250,
+        "eventType": "elimination",
+        "players": {
+          "attacker": {
+            "id": "76561199470147542",
+            "name": "qsmwddsg"
+          },
+          "victim": {
+            "id": "76561199073984814",
+            "name": "赤名 リカ"
+          }
+        },
+        "weaponOrUtility": "USP-S",
+        "position": {
+          "x": 66.32008361816406,
+          "y": -2117.941650390625,
+          "z": -39.96875
+        },
+        "projectileCorrelationStatus": "not_applicable"
+      },
+      {
+        "round": 1,
+        "tick": 2528,
+        "demoFrame": 2560,
+        "demoTimeMs": 39500,
+        "eventType": "elimination",
+        "players": {
+          "attacker": {
+            "id": "76561199130544478",
+            "name": "小脑袋困掉了"
+          },
+          "victim": {
+            "id": "76561199555526180",
+            "name": "辣仔"
+          }
+        },
+        "weaponOrUtility": "Dual Berettas",
+        "position": {
+          "x": -566.9996337890625,
+          "y": -367.11029052734375,
+          "z": -167.921142578125
+        },
+        "projectileCorrelationStatus": "not_applicable"
+      },
+      {
+        "round": 1,
+        "tick": 2649,
+        "demoFrame": 2681,
+        "demoTimeMs": 41390,
+        "eventType": "elimination",
+        "players": {
+          "attacker": {
+            "id": "76561198395959946",
+            "name": "Vitality的奶物本人"
+          },
+          "victim": {
+            "id": "76561199145430692",
+            "name": "B1nK1nG 223"
+          },
+          "assister": {
+            "id": "76561199523483937",
+            "name": "忧郁小奶龙QAQ"
+          }
+        },
+        "weaponOrUtility": "Glock-18",
+        "position": {
+          "x": -777.7653198242188,
+          "y": -2349.84130859375,
+          "z": -156.59375
+        },
+        "projectileCorrelationStatus": "not_applicable"
+      },
+      {
+        "round": 1,
+        "tick": 2744,
+        "demoFrame": 2776,
+        "demoTimeMs": 42874,
+        "eventType": "elimination",
+        "players": {
+          "attacker": {
+            "id": "76561199523483937",
+            "name": "忧郁小奶龙QAQ"
+          },
+          "victim": {
+            "id": "76561199470147542",
+            "name": "qsmwddsg"
+          }
+        },
+        "weaponOrUtility": "Glock-18",
+        "position": {
+          "x": -110.61505126953125,
+          "y": -2160.230224609375,
+          "z": -167.96875
+        },
+        "projectileCorrelationStatus": "not_applicable"
+      }
+    ],
+    "flashes": [
+      {
+        "round": 3,
+        "tick": 7786,
+        "demoFrame": 7818,
+        "demoTimeMs": 121656,
+        "eventType": "flash",
+        "players": {
+          "attacker": {
+            "id": "76561199130544478",
+            "name": "小脑袋困掉了"
+          },
+          "victim": {
+            "id": "76561199470147542",
+            "name": "qsmwddsg"
+          }
+        },
+        "position": null,
+        "projectileId": "grenade:r03:e99:t7682",
+        "projectileCorrelationStatus": "linked"
+      },
+      {
+        "round": 3,
+        "tick": 9156,
+        "demoFrame": 9188,
+        "demoTimeMs": 143062,
+        "eventType": "flash",
+        "players": {
+          "attacker": {
+            "id": "76561199470147542",
+            "name": "qsmwddsg"
+          },
+          "victim": {
+            "id": "76561199140009194",
+            "name": "Mem0ry⚡"
+          }
+        },
+        "position": null,
+        "projectileId": "grenade:r03:e121:t9052",
+        "projectileCorrelationStatus": "linked"
+      },
+      {
+        "round": 3,
+        "tick": 9156,
+        "demoFrame": 9188,
+        "demoTimeMs": 143062,
+        "eventType": "flash",
+        "players": {
+          "attacker": {
+            "id": "76561199470147542",
+            "name": "qsmwddsg"
+          },
+          "victim": {
+            "id": "76561199470147542",
+            "name": "qsmwddsg"
+          }
+        },
+        "position": null,
+        "projectileId": "grenade:r03:e121:t9052",
+        "projectileCorrelationStatus": "linked"
+      }
+    ],
+    "smoke": [
+      {
+        "round": 2,
+        "tick": 5365,
+        "demoFrame": 5397,
+        "demoTimeMs": 83828,
+        "eventType": "smoke_started",
+        "players": {
+          "actor": {
+            "id": "76561199039105206",
+            "name": "7L-any"
+          }
+        },
+        "weaponOrUtility": "Smoke Grenade",
+        "position": {
+          "x": -1021.8460083007812,
+          "y": -142.5474395751953,
+          "z": -365.96875
+        },
+        "projectileId": "grenade:r02:e646:t5179",
+        "projectileCorrelationStatus": "linked",
+        "eventSource": "game_event"
+      },
+      {
+        "round": 3,
+        "tick": 7839,
+        "demoFrame": 7871,
+        "demoTimeMs": 122484,
+        "eventType": "smoke_started",
+        "players": {
+          "actor": {
+            "id": "76561198395959946",
+            "name": "Vitality的奶物本人"
+          }
+        },
+        "weaponOrUtility": "Smoke Grenade",
+        "position": {
+          "x": -1203.857666015625,
+          "y": -680.113525390625,
+          "z": -165.96875
+        },
+        "projectileId": "grenade:r03:e96:t7343",
+        "projectileCorrelationStatus": "linked",
+        "eventSource": "game_event"
+      },
+      {
+        "round": 3,
+        "tick": 9251,
+        "demoFrame": 9283,
+        "demoTimeMs": 144546,
+        "eventType": "smoke_expired",
+        "players": {
+          "actor": {
+            "id": "76561198395959946",
+            "name": "Vitality的奶物本人"
+          }
+        },
+        "weaponOrUtility": "Smoke Grenade",
+        "position": {
+          "x": -1203.857666015625,
+          "y": -680.113525390625,
+          "z": -165.96875
+        },
+        "projectileId": "grenade:r03:e96:t7343",
+        "projectileCorrelationStatus": "linked",
+        "eventSource": "game_event"
+      }
+    ],
+    "explosionOrFire": [
+      {
+        "round": 3,
+        "tick": 7786,
+        "demoFrame": 7818,
+        "demoTimeMs": 121656,
+        "eventType": "flash_exploded",
+        "players": {
+          "actor": {
+            "id": "76561199130544478",
+            "name": "小脑袋困掉了"
+          }
+        },
+        "weaponOrUtility": "Flashbang",
+        "position": {
+          "x": 329.0588684082031,
+          "y": -1438.3516845703125,
+          "z": -112.0953140258789
+        },
+        "projectileId": "grenade:r03:e99:t7682",
+        "projectileCorrelationStatus": "linked",
+        "eventSource": "game_event"
+      },
+      {
+        "round": 2,
+        "tick": 5225,
+        "demoFrame": 5257,
+        "demoTimeMs": 81640,
+        "eventType": "he_exploded",
+        "players": {
+          "actor": {
+            "id": "76561199145430692",
+            "name": "B1nK1nG 223"
+          }
+        },
+        "weaponOrUtility": "HE Grenade",
+        "position": {
+          "x": 458.0513610839844,
+          "y": -1508.6474609375,
+          "z": -142.5703582763672
+        },
+        "projectileId": "grenade:r02:e643:t5121",
+        "projectileCorrelationStatus": "linked",
+        "eventSource": "game_event"
+      },
+      {
+        "round": 2,
+        "tick": 5143,
+        "demoFrame": 5175,
+        "demoTimeMs": 80359,
+        "eventType": "fire_started",
+        "players": {
+          "actor": {
+            "id": "76561199145430692",
+            "name": "B1nK1nG 223"
+          }
+        },
+        "weaponOrUtility": "Incendiary Grenade",
+        "position": {
+          "x": 450.5,
+          "y": -1474.875,
+          "z": -176
+        },
+        "projectileCorrelationStatus": "unlinked",
+        "eventSource": "inferno_entity"
+      }
+    ],
+    "roundBoundaries": [
+      {
+        "round": 1,
+        "tick": 0,
+        "demoFrame": 31,
+        "demoTimeMs": 0,
+        "eventType": "round_start",
+        "players": {},
+        "weaponOrUtility": null,
+        "position": null,
+        "projectileCorrelationStatus": "not_applicable",
+        "roundStatus": "official"
+      },
+      {
+        "round": 1,
+        "tick": 3548,
+        "demoFrame": 3580,
+        "demoTimeMs": 55437,
+        "eventType": "round_result",
+        "players": {},
+        "weaponOrUtility": "endReason:8;winnerTeamId:3",
+        "position": null,
+        "projectileCorrelationStatus": "not_applicable",
+        "roundStatus": "official"
+      },
+      {
+        "round": 1,
+        "tick": 3996,
+        "demoFrame": 4029,
+        "demoTimeMs": 62437,
+        "eventType": "round_official_end",
+        "players": {},
+        "weaponOrUtility": null,
+        "position": null,
+        "projectileCorrelationStatus": "not_applicable",
+        "roundStatus": "official"
+      },
+      {
+        "round": 12,
+        "tick": 56059,
+        "demoFrame": 56094,
+        "demoTimeMs": 875921,
+        "eventType": "round_start",
+        "players": {},
+        "weaponOrUtility": null,
+        "position": null,
+        "projectileCorrelationStatus": "not_applicable",
+        "roundStatus": "official"
+      },
+      {
+        "round": 12,
+        "tick": 63791,
+        "demoFrame": 63827,
+        "demoTimeMs": 996734,
+        "eventType": "round_result",
+        "players": {},
+        "weaponOrUtility": "endReason:9;winnerTeamId:2",
+        "position": null,
+        "projectileCorrelationStatus": "not_applicable",
+        "roundStatus": "official"
+      },
+      {
+        "round": 12,
+        "tick": 64335,
+        "demoFrame": 64371,
+        "demoTimeMs": 1005234,
+        "eventType": "round_official_end",
+        "players": {},
+        "weaponOrUtility": null,
+        "position": null,
+        "projectileCorrelationStatus": "not_applicable",
+        "roundStatus": "official"
+      },
+      {
+        "round": 24,
+        "tick": 120116,
+        "demoFrame": 120155,
+        "demoTimeMs": 1876812,
+        "eventType": "round_start",
+        "players": {},
+        "weaponOrUtility": null,
+        "position": null,
+        "projectileCorrelationStatus": "not_applicable",
+        "roundStatus": "result_only"
+      },
+      {
+        "round": 24,
+        "tick": 126981,
+        "demoFrame": 127020,
+        "demoTimeMs": 1984078,
+        "eventType": "round_result",
+        "players": {},
+        "weaponOrUtility": "endReason:7;winnerTeamId:3",
+        "position": null,
+        "projectileCorrelationStatus": "not_applicable",
+        "roundStatus": "result_only"
+      }
+    ]
+  }
+}

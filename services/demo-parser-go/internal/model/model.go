@@ -1,0 +1,176 @@
+package model
+
+type Vec3 struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+	Z float64 `json:"z"`
+}
+
+type PlayerRef struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	TeamID string `json:"teamId"`
+	Side   string `json:"side"`
+	IsBot  bool   `json:"isBot"`
+}
+
+type WeaponState struct {
+	Name        string `json:"name"`
+	Ammo        int    `json:"ammo"`
+	ReserveAmmo int    `json:"reserveAmmo"`
+}
+
+// Clock identifies the same observation in the three time coordinates exposed
+// by demoinfocs. Tick is the in-game server tick, not the demo frame.
+type Clock struct {
+	Tick       int   `json:"tick"`
+	DemoFrame  int   `json:"demoFrame"`
+	DemoTimeMS int64 `json:"demoTimeMs"`
+}
+
+type PlayerState struct {
+	Clock
+	PlayerID       string       `json:"playerId"`
+	Position       Vec3         `json:"position"`
+	Yaw            float32      `json:"yaw"`
+	Pitch          float32      `json:"pitch"`
+	Health         int          `json:"health"`
+	Armor          int          `json:"armor"`
+	Alive          bool         `json:"alive"`
+	FlashedMS      int64        `json:"flashedMs"`
+	Walking        bool         `json:"walking"`
+	Crouching      bool         `json:"crouching"`
+	Airborne       bool         `json:"airborne"`
+	Scoped         bool         `json:"scoped"`
+	Reloading      bool         `json:"reloading"`
+	Money          int          `json:"money"`
+	EquipmentValue int          `json:"equipmentValue"`
+	Weapon         *WeaponState `json:"weapon,omitempty"`
+}
+
+type EliminationEvent struct {
+	Clock
+	Type         string `json:"type"`
+	AttackerID   string `json:"attackerId"`
+	VictimID     string `json:"victimId"`
+	AssisterID   string `json:"assisterId,omitempty"`
+	Position     Vec3   `json:"position"`
+	Weapon       string `json:"weapon,omitempty"`
+	Headshot     bool   `json:"headshot"`
+	Wallbang     bool   `json:"wallbang"`
+	ThroughSmoke bool   `json:"throughSmoke"`
+	NoScope      bool   `json:"noScope"`
+}
+
+type DamageEvent struct {
+	Clock
+	Type            string `json:"type"`
+	AttackerID      string `json:"attackerId,omitempty"`
+	VictimID        string `json:"victimId"`
+	Amount          int    `json:"amount"`
+	ArmorDamage     int    `json:"armorDamage"`
+	HealthRemaining int    `json:"healthRemaining"`
+	Weapon          string `json:"weapon,omitempty"`
+	HitGroup        int    `json:"hitGroup"`
+}
+
+type UtilityEvent struct {
+	Clock
+	Type              string `json:"type"`
+	PlayerID          string `json:"playerId,omitempty"`
+	ThrowerID         string `json:"throwerId,omitempty"`
+	UtilityKind       string `json:"utilityKind"`
+	Phase             string `json:"phase"`
+	Position          *Vec3  `json:"position,omitempty"`
+	ProjectileID      string `json:"projectileId,omitempty"`
+	GrenadeEntityID   int    `json:"grenadeEntityId,omitempty"`
+	InfernoEntityID   int    `json:"infernoEntityId,omitempty"`
+	BounceNumber      int    `json:"bounceNumber,omitempty"`
+	CorrelationStatus string `json:"correlationStatus"`
+	EventSource       string `json:"eventSource"`
+}
+
+type ObjectiveEvent struct {
+	Clock
+	Type     string `json:"type"`
+	Action   string `json:"action"`
+	PlayerID string `json:"playerId,omitempty"`
+	Site     string `json:"site,omitempty"`
+}
+
+type WeaponFireEvent struct {
+	Clock
+	Type     string `json:"type"`
+	PlayerID string `json:"playerId"`
+	Weapon   string `json:"weapon"`
+}
+
+type FlashEvent struct {
+	Clock
+	Type              string `json:"type"`
+	AttackerID        string `json:"attackerId,omitempty"`
+	VictimID          string `json:"victimId"`
+	DurationMS        int64  `json:"durationMs"`
+	ProjectileID      string `json:"projectileId,omitempty"`
+	CorrelationStatus string `json:"correlationStatus"`
+}
+
+type RoundData struct {
+	Number                int           `json:"number"`
+	TickRate              int           `json:"tickRate"`
+	StartTick             int           `json:"startTick"`
+	StartDemoFrame        int           `json:"startDemoFrame"`
+	StartDemoTimeMS       int64         `json:"startDemoTimeMs"`
+	FreezeEndTick         int           `json:"freezeEndTick"`
+	FreezeEndDemoFrame    int           `json:"freezeEndDemoFrame"`
+	FreezeEndDemoTimeMS   int64         `json:"freezeEndDemoTimeMs"`
+	ResultTick            int           `json:"resultTick"`
+	ResultDemoFrame       int           `json:"resultDemoFrame"`
+	ResultDemoTimeMS      int64         `json:"resultDemoTimeMs"`
+	OfficialEndTick       int           `json:"officialEndTick"`
+	OfficialEndDemoFrame  int           `json:"officialEndDemoFrame"`
+	OfficialEndDemoTimeMS int64         `json:"officialEndDemoTimeMs"`
+	EndTick               int           `json:"endTick"`
+	Status                string        `json:"status"`
+	Complete              bool          `json:"complete"` // Compatibility: status == official.
+	WinnerTeamID          string        `json:"winnerTeamId"`
+	EndReason             int           `json:"endReason"`
+	Players               []PlayerRef   `json:"players"`
+	States                []PlayerState `json:"states"`
+	Events                []any         `json:"events"`
+}
+
+type ParseQuality struct {
+	ParsedRoundCount             int      `json:"parsedRoundCount"`
+	CompleteRoundCount           int      `json:"completeRoundCount"`
+	IncompleteRoundCount         int      `json:"incompleteRoundCount"`
+	OfficialRoundCount           int      `json:"officialRoundCount"`
+	ResultOnlyRoundCount         int      `json:"resultOnlyRoundCount"`
+	PartialRoundCount            int      `json:"partialRoundCount"`
+	WarmupRoundCountIgnored      int      `json:"warmupRoundCountIgnored"`
+	DuplicateRoundNumbers        []int    `json:"duplicateRoundNumbers"`
+	OutOfRangeEventCount         int      `json:"outOfRangeEventCount"`
+	ParserWarningCount           int      `json:"parserWarningCount"`
+	FinalTotalRoundsPlayed       int      `json:"finalTotalRoundsPlayed"`
+	RoundEndCount                int      `json:"roundEndCount"`
+	RoundEndOfficialCount        int      `json:"roundEndOfficialCount"`
+	LinkedProjectileEventCount   int      `json:"linkedProjectileEventCount"`
+	UnlinkedProjectileEventCount int      `json:"unlinkedProjectileEventCount"`
+	InfernoEntityEventCount      int      `json:"infernoEntityEventCount"`
+	SupplementalFireEventCount   int      `json:"supplementalFireEventCount"`
+	DeduplicatedFireEventCount   int      `json:"deduplicatedFireEventCount"`
+	Anomalies                    []string `json:"anomalies"`
+}
+
+type MatchData struct {
+	ID               string       `json:"id"`
+	SourceDemoSHA256 string       `json:"sourceDemoSha256"`
+	Game             string       `json:"game"`
+	MapID            string       `json:"mapId"`
+	MapIDSource      string       `json:"mapIdSource"`
+	ParserVersion    string       `json:"parserVersion"`
+	SampleIntervalMS int          `json:"sampleIntervalMs"`
+	Rounds           []RoundData  `json:"rounds"`
+	Warnings         []string     `json:"warnings,omitempty"`
+	ParseQuality     ParseQuality `json:"parseQuality"`
+}
