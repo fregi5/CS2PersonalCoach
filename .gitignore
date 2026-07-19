@@ -6,4 +6,4 @@ services/demo-parser-go/*.json
 /demo
 /json
 /test
-.
+/scripts
