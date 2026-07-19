@@ -3,3 +3,7 @@ node_modules/
 *.exe
 services/demo-parser-go/demoparser
 services/demo-parser-go/*.json
+/demo
+/json
+/test
+.
