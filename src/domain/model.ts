@@ -34,6 +34,7 @@ export interface Clock {
 export interface PlayerState extends Clock {
   playerId: string;
   position: Vec2 | Vec3;
+  eyePosition?: Vec3;
   yaw?: number;
   pitch?: number;
   health: number;
@@ -48,6 +49,15 @@ export interface PlayerState extends Clock {
   money?: number;
   equipmentValue?: number;
   weapon?: WeaponState;
+}
+
+export interface EngineSpottedTransition extends Clock {
+  observerId: string;
+  targetId: string;
+  spotted: boolean;
+  source: "engineSpotted";
+  synthetic?: boolean;
+  reason?: "roundEnd" | "observerDeath" | "targetDeath" | "disconnect" | "entityUnavailable" | "teamChanged" | "demoEnd";
 }
 
 export interface EliminationEvent extends Clock {
@@ -148,9 +158,11 @@ export interface RoundData {
   /** Compatibility field: true exactly when status is official. */
   complete: boolean;
   winnerTeamId: string;
+  endReason?: number;
   players: PlayerRef[];
   states: PlayerState[];
   events: RoundEvent[];
+  engineSpottedTransitions: EngineSpottedTransition[];
 }
 
 export interface ParseQuality {
@@ -172,10 +184,16 @@ export interface ParseQuality {
   infernoEntityEventCount: number;
   supplementalFireEventCount: number;
   deduplicatedFireEventCount: number;
+  engineSpottedTransitionCount: number;
+  engineSpottedSyntheticCount: number;
+  engineSpottedReadFailureCount: number;
+  eyePositionStateCount: number;
+  eyePositionUnavailableCount: number;
   anomalies: string[];
 }
 
 export interface MatchData {
+  schemaVersion: "tactical-fps-canonical/1.0";
   id: string;
   sourceDemoSha256: string;
   game: GameId;
@@ -186,6 +204,13 @@ export interface MatchData {
   rounds: RoundData[];
   warnings?: string[];
   parseQuality: ParseQuality;
+  capabilities: {
+    engineSpotted: {
+      status: "available" | "partial" | "unavailable";
+      precision: "per-frame";
+      source: "demoinfocs:IsSpottedBy";
+    };
+  };
 }
 
 export interface Evidence {
@@ -201,4 +226,64 @@ export interface Finding {
   title: string;
   summary: string;
   evidence: Evidence[];
+}
+
+export type FlashRelation = "enemy" | "teammate" | "self" | "unknown";
+export type FlashEvaluationPrimary = "effective" | "harmless_teamflash" | "harmful" | "mistimed" | "unconverted" | "uncertain";
+export type ContactReliability = "high" | "medium" | "low";
+
+export interface FlashContactEvidence extends Clock {
+  id: string;
+  evidenceType: "flash_pop" | "flash_victim" | "damage_dealt" | "damage_received" | "kill" | "death" | "engine_spotted" | "weapon_fire" | "player_state";
+  reliability: ContactReliability;
+  playerId?: string;
+  enemyId?: string;
+  sourceIndex: number;
+}
+
+export interface FlashVictimImpact {
+  victimId: string;
+  victimTeamId?: string;
+  relation: FlashRelation;
+  flashStartTick: number;
+  flashEndTick: number;
+  durationMs: number;
+  maxAlpha?: number;
+  contactOverlapMs?: number;
+  affectedAtContact: boolean;
+  evidenceIds: string[];
+  limitations: string[];
+}
+
+export interface FlashEvaluation {
+  id: string;
+  analysisVersion: "flash-effectiveness-v1";
+  roundNumber: number;
+  flashId: string;
+  throwerId?: string;
+  popTick: number;
+  position?: Vec2 | Vec3;
+  primary: FlashEvaluationPrimary;
+  tags: string[];
+  enemyImpactScore: number;
+  teammateCostScore: number;
+  exploitationScore: number;
+  victimImpacts: FlashVictimImpact[];
+  confidence: number;
+  evidenceIds: string[];
+  evidence: FlashContactEvidence[];
+  limitations: string[];
+}
+
+export interface RoundSceneFeatureV1 {
+  featureVersion: "round-scene-v1";
+  analyzerVersion: "flash-effectiveness-v1";
+  flashCount: number;
+  enemyFlashImpactMs: number;
+  teammateFlashImpactMs: number;
+  effectiveFlashCount: number;
+  harmfulFlashCount: number;
+  mistimedFlashCount: number;
+  unconvertedFlashCount: number;
+  flashContactOverlapCount: number;
 }

@@ -24,7 +24,73 @@ position, timing window, or event.
 
 ```bash
 npm test
+npm run build
 ```
+
+## Canonical data and Browser Replay Bundle v1
+
+Canonical match JSON is the high-fidelity server representation. It retains
+world coordinates, sampled player facts, exact event clocks, parser quality,
+and all raw supported events for deterministic analysis. It is never replaced
+or modified by the bundle builder and is not intended to be sent directly to a
+browser.
+
+Browser Replay Bundle v1 (`tactical-fps-replay/1.0`) is a minified, per-round
+JSON view model for Web and mobile playback. Player IDs are replaced by stable
+numeric slots wherever they can be mapped, while `players.json` provides the
+reverse mapping. Unknown/world identities remain explicit and are never mapped
+to a normal player. Each JSON file is retained and also emitted as `.json.gz`.
+
+```bash
+npm run build:replay -- \
+  --input /path/to/canonical-match.json \
+  --output /path/to/replay-bundle \
+  --map-data /path/to/map-data.json \
+  --radar-image /optional/local/radar.png
+```
+
+Production output is minified by default. Add `--pretty` only for debugging.
+The optional radar image is copied locally; no radar image is embedded in this
+repository or required to build the data bundle.
+
+Output structure:
+
+```text
+replay-bundle/
+  manifest.json(.gz)
+  players.json(.gz)
+  rounds/round-001.json(.gz) ...
+  maps/map-metadata.json(.gz)
+  size-report.json(.gz)
+```
+
+Map metadata must state `mapId`, `posX`, `posY`, positive `scale`, zero
+`rotate`, radar dimensions, source, and attribution. Non-zero rotation is
+rejected until it can be implemented and verified. An optional
+`lowerLevelMaxUnits` selects lower/upper radar level. Coordinates are not
+clamped; `outOfBounds` reports points outside the configured radar dimensions.
+An unknown map or mismatched metadata fails the build. Currently the repository
+contains only `maps/de_mirage.json`; its translation values are attributed to
+the Valve overview metadata exposed by demoinfocs and should be rechecked
+against the installed CS2 VPK after map asset updates.
+
+The builder currently uses whole-file `JSON.parse`. Streaming canonical input
+is a future optimization for larger matches. The bundle does not infer FOV,
+LOS, smoke occlusion, communication, or last-known positions. Future knowledge
+state belongs in per-observer `perception/round-NNN.json` sidecars referencing
+the same stable player slots; multiple observers are not automatically treated
+as shared team knowledge. Canonical data now includes raw per-frame
+`engineSpotted` transitions from `IsSpottedBy`. Replay bundles preserve them in
+`raw-perception/round-NNN.json`; these raw bits are not LOS, FOV, visibility, or
+last-known-position inference.
+
+`size-report.json` records canonical input bytes, total bundle JSON/gzip bytes,
+and per-round sizes. The verified local `de_mirage` build from the 24-round
+canonical v1 JSON measured 36,923,083 input bytes, 38,179,900 bundle JSON bytes,
+and 2,698,786 gzip bytes (the totals exclude `size-report.json` itself). The
+readable bundle is slightly larger because it retains world coordinates and
+adds radar coordinates; per-round splitting plus gzip provides the delivery
+reduction.
 
 ## Parse a CS2 demo
 
@@ -55,3 +121,134 @@ demo adapter -> canonical match model -> deterministic analyzers
 
 The parser is isolated from analyzers, agent tools, and clients. Additional game
 adapters can produce the same canonical JSON contract.
+
+## Omniscient 2D Replay Player v1
+
+The first Web client is a replay tool, not a landing page. Its architecture is
+split into platform-neutral layers:
+
+- `packages/replay-types`: manifest, player, round, frame, state, event, and
+  future perception-sidecar contracts plus runtime validation.
+- `packages/replay-core`: `ReplayDataSource`, bounded HTTP round caching, one
+  DOM-free `PlaybackEngine`, per-round indexes, and an omniscient scene builder.
+- `apps/web`: React controls and a device-pixel-ratio-aware Canvas renderer.
+
+Start development:
+
+```bash
+npm install
+npm run dev
+```
+
+The client reads the bundle URL from `VITE_REPLAY_BASE_URL`, the `bundle` query
+parameter, or the editable field at the top of the player. For example, when
+Vite is running from this repository and the private output remains outside
+`public/`:
+
+```text
+http://127.0.0.1:5173/?bundle=/@fs/E:/cs2demobetter/output/<bundle>/
+```
+
+For a deployed client, serve the bundle from an HTTP endpoint and enter its
+base URL. The source loads only `manifest.json`, `players.json`, and the selected
+round; the bounded LRU cache retains at most four visited rounds. Responses from
+an older selection are ignored when the user switches rounds again.
+The 36+ MB canonical JSON is never requested by the Web app.
+
+If `manifest.radarImage` is null, use “选择本地 Mirage 雷达图” to select a
+legally obtained local image. It stays in the browser session as an object URL,
+is never uploaded, and is revoked when replaced or on unmount. No unlicensed
+radar image is bundled. Without one, the Canvas draws a debug grid and boundary;
+players, routes, events, and controls continue to work, while visual map
+alignment remains unavailable for verification.
+
+Controls include round navigation, play/pause, sampled-frame and ±1 second
+steps, seek, 0.25–4× speed, player selection, exact-tick event jumps, event
+filters, and `all`/`selected`/`hidden` route modes. Player selection is only an
+omniscient focus and never enters POV. Routes are pre-indexed, stop at the
+current tick, and split across death, long gaps, teleports, and level changes.
+Dense timelines and event lists are capped. Smoke/fire circles are approximate
+2D areas, not 3D occlusion. Available C4 events are shown without inventing
+missing state. Desktop uses a map/sidebar layout; below 900 px panels stack and
+touch targets expand.
+
+Verification commands:
+
+```bash
+npm run typecheck  # strict tsc --noEmit
+npm test           # Node bundle tests + Vitest core/data/UI tests
+npm run build      # typecheck followed by the Vite production build
+```
+
+Only `de_mirage` has verified MapRegistry metadata in v1. Unknown maps use the
+debug grid with an explicit warning instead of aborting. The client is
+omniscient and does not infer
+FOV, LOS, smoke occlusion, spotted state, last-known positions, sound, or team
+communication. The disabled information-perspective control will later consume
+per-observer perception sidecars through a separate `PerceptionDataSource`.
+The `PlaybackEngine` has no React, DOM, Canvas, fetch, or Node file-system
+dependency; `ReplayDataSource` keeps transport behind an interface. This allows
+future Tauri and React Native renderers to reuse the core. Those clients and
+perception inference are not implemented yet.
+
+Development mode reports loaded round bytes, state/event/route counts, draw
+time, tick, player selection, and route mode. Production hides this panel.
+Interpolation is bounded by sample gap, state age, and teleport distance; yaw
+uses the shortest angular path. The Canvas consumes a prepared `ReplayScene`,
+leaving future observer knowledge logic outside rendering.
+
+The next replay phase is **Player Information Replay v1**: independent observer
+knowledge, engine-spotted sources, information age/confidence, known utility,
+last-known positions, FOV, geometry LOS, smoke edges, and flash influence. None
+of those inferences are implemented by the omniscient player.
+
+### Raw engine-spotted facts
+
+The Go parser reads Source 2 `m_bSpottedByMask` through demoinfocs
+`target.IsSpottedBy(observer)` on every `FrameDone`. It emits only changes, so
+the scan is not constrained by the 200 ms player-position sample. Observed
+false values remain raw transitions. Edges closed by death, disconnect, entity
+replacement, round end, or demo end are explicitly marked `synthetic` with a
+reason and are never presented as an observed false bit.
+
+`engineSpotted` means only that the engine spotted-mask bit was set for that
+observer/target ordering. demoinfocs explicitly documents that it is not LOS or
+FOV and may behave unexpectedly with multiple spotters. Demo type and Source 2
+network-property completeness can make the capability partial or unavailable.
+The parser reports this in `match.capabilities.engineSpotted`.
+
+For timing investigations, the Go CLI provides a separate
+`-diagnose-spotted` mode. It compares raw property callbacks,
+`PlayerSpottersChanged`, `FrameDone`, and canonical-transition timing and writes
+JSON plus a QA CSV. See `services/demo-parser-go/README.md`; diagnostic mode
+does not alter normal canonical output.
+
+Sampled player states retain `position` at the pawn/feet and add optional
+`eyePosition` from `Player.PositionEyes()` only when the CS2 eye-offset fields
+were available. No ray tracing is performed. Future visibility work still
+requires three-dimensional map geometry, FOV, smoke volumes, and separate
+per-observer inference.
+
+## Flash Effectiveness Analyzer v1
+
+`src/analysis/flash-effectiveness.ts` deterministically groups per-victim flash
+events by canonical projectile ID and evaluates enemy impact, teammate cost,
+and verified conversion. Results retain raw victim durations, contact evidence,
+stable evidence IDs, confidence, tags, and limitations. `analyze_round` returns
+the flash evaluations plus `RoundSceneFeatureV1` alongside existing
+tradeability findings.
+
+Version `flash-effectiveness-v1` uses provisional, centralized MVP parameters:
+
+- 5,000 ms post-pop contact horizon;
+- 500 ms material-impact threshold;
+- 5,000 ms duration normalization ceiling;
+- 400 ms weapon-fire follow-up window;
+- 400 ms maximum sampled-state age.
+
+Flash duration is engine-recorded total affected time, not exact full-white
+duration. `flashMaxAlpha` is absent from the canonical input and is not inferred;
+diagnostics found it unsuitable as current screen opacity. Engine spotted is
+medium-reliability engine/radar evidence, never LOS or actual vision. The
+analyzer does not infer voice plans, tactical intent, map geometry, smoke
+visibility, or causation from timing overlap alone.

@@ -19,7 +19,10 @@ import (
 	"tacticalfpscoach/demoparser/internal/model"
 )
 
-const parserVersion = "demoinfocs-golang/v5.2.0"
+const (
+	parserVersion          = "demoinfocs-golang/v5.2.0"
+	canonicalSchemaVersion = "tactical-fps-canonical/1.0"
+)
 
 type Options struct {
 	SampleIntervalMS int
@@ -38,6 +41,9 @@ type collector struct {
 	lifecycle              *roundLifecycle
 	projectileIDsByLibrary map[int64]string
 	projectileIDsByEntity  map[int]string
+	spotted                *spottedTracker
+	spottedReadSuccesses   int
+	spottedReadFailures    int
 }
 
 func ParseFile(path string, options Options) (model.MatchData, error) {
@@ -57,6 +63,7 @@ func ParseFile(path string, options Options) (model.MatchData, error) {
 	}
 
 	match := model.MatchData{
+		SchemaVersion:    canonicalSchemaVersion,
 		ID:               sourceDemoSHA256,
 		SourceDemoSHA256: sourceDemoSHA256,
 		Game:             "cs2",
@@ -69,6 +76,9 @@ func ParseFile(path string, options Options) (model.MatchData, error) {
 			DuplicateRoundNumbers: []int{},
 			Anomalies:             []string{},
 		},
+		Capabilities: model.MatchCapabilities{EngineSpotted: model.Capability{
+			Status: "unavailable", Precision: "per-frame", Source: "demoinfocs:IsSpottedBy",
+		}},
 	}
 
 	config := demoinfocs.DefaultParserConfig
@@ -89,6 +99,11 @@ func ParseFile(path string, options Options) (model.MatchData, error) {
 		return nil
 	})
 	if c != nil {
+		if c.spotted != nil && c.current != nil {
+			c.spotted.closeAll(c.clock(), "demoEnd")
+			c.appendSpottedTransitions()
+		}
+		c.finalizeSpottedCapability()
 		c.finalizeFireEvents()
 		c.recalculateEventQuality()
 		finalRounds := 0
@@ -119,6 +134,10 @@ func (c *collector) registerHandlers() {
 
 	c.parser.RegisterEventHandler(func(events.RoundStart) {
 		state := c.parser.GameState()
+		if c.spotted != nil && c.current != nil {
+			c.spotted.closeAll(c.clock(), "roundEnd")
+			c.appendSpottedTransitions()
+		}
 		if state.IsWarmupPeriod() {
 			c.lifecycle.ignoreWarmupRound()
 			c.current = nil
@@ -137,6 +156,7 @@ func (c *collector) registerHandlers() {
 		c.projectileIDsByEntity = make(map[int]string)
 		c.lastSampleTick = at.Tick - c.sampleTicks(tickRate)
 		c.roundEnded = false
+		c.spotted = newSpottedTracker()
 	})
 
 	c.parser.RegisterEventHandler(func(events.RoundFreezetimeEnd) {
@@ -152,6 +172,7 @@ func (c *collector) registerHandlers() {
 		}
 		state := c.parser.GameState()
 		at := c.clock()
+		c.scanEngineSpotted(state.Participants().All(), at)
 		if at.Tick < c.lastSampleTick+c.sampleTicks(c.current.TickRate) {
 			return
 		}
@@ -194,6 +215,10 @@ func (c *collector) registerHandlers() {
 		c.ensurePlayer(event.Killer)
 		c.ensurePlayer(event.Assister)
 		at := c.clock()
+		if c.spotted != nil {
+			c.spotted.closePlayer(at, playerID(event.Victim))
+			c.appendSpottedTransitions()
+		}
 		c.addEvent(model.EliminationEvent{
 			Clock:        at,
 			Type:         "elimination",
@@ -284,7 +309,12 @@ func (c *collector) registerHandlers() {
 		if c.current == nil {
 			return
 		}
-		c.lifecycle.result(c.clock(), teamIDFromState(event.WinnerState, event.Winner), int(event.Reason))
+		at := c.clock()
+		if c.spotted != nil {
+			c.spotted.closeAll(at, "roundEnd")
+			c.appendSpottedTransitions()
+		}
+		c.lifecycle.result(at, teamIDFromState(event.WinnerState, event.Winner), int(event.Reason))
 		c.roundEnded = true
 	})
 	c.parser.RegisterEventHandler(func(events.RoundEndOfficial) {
@@ -339,6 +369,12 @@ func (c *collector) addPlayerState(player *common.Player, at model.Clock) {
 			Ammo:        weapon.AmmoInMagazine(),
 			ReserveAmmo: weapon.AmmoReserve(),
 		}
+	}
+	if eyePosition, ok := player.PositionEyes(); ok {
+		state.EyePosition = vec3Ptr(eyePosition)
+		c.match.ParseQuality.EyePositionStateCount++
+	} else {
+		c.match.ParseQuality.EyePositionUnavailableCount++
 	}
 	c.current.States = append(c.current.States, state)
 }

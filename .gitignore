@@ -7,3 +7,7 @@ services/demo-parser-go/*.json
 /json
 /test
 /scripts
+/output
+/maps
+/tools/parser-comparison/.venv/
+/diagnostics/

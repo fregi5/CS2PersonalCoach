@@ -69,9 +69,35 @@ use game-specific extensions where necessary.
   - First deterministic analyzer
   - Reports a first death outside the configured trade-distance threshold
   - Emits tick, player IDs, distance, and threshold as evidence
+- `src/analysis/flash-effectiveness.ts`
+  - Flash Effectiveness Analyzer v1 (`flash-effectiveness-v1`)
+  - Groups victim events by stable canonical projectile ID
+  - Classifies effective, harmless teamflash, harmful, mistimed, unconverted,
+    or uncertain outcomes with tags, scores, confidence, evidence IDs, and
+    limitations
+  - Produces versioned `RoundSceneFeatureV1` flash aggregates
 - `src/agent/tools.ts`
   - Generic `AgentTool<TInput, TOutput>` contract
-  - Exposes `analyze_round`
+  - Exposes `analyze_round` with tradeability findings, ranked findings, flash
+    evaluations, and round-scene flash features
+
+### Browser replay
+
+- Canonical JSON is converted into minified per-round Browser Replay Bundles.
+- Stable numeric player slots, radar coordinates, gzip files, size reporting,
+  and raw engine-spotted sidecars are implemented.
+- A usable responsive omniscient player exists at `apps/web/src/App.tsx`.
+- It loads metadata/players first and only the selected round, then pre-indexes
+  player states, events, routes, and grenade intervals.
+- One `PlaybackEngine` owns time/tick, play/pause, seek, sampled-frame and fixed
+  time stepping, 0.25–4x speed, and round-end pause.
+- An omniscient `ReplayScene` feeds Canvas players, facing, routes, utility,
+  objective events, and highlights. Canvas owns no visibility inference.
+- Player focus, dimming, and `all`/`selected`/`hidden` routes are independent and
+  never claim POV knowledge.
+- Missing radar/unknown maps degrade to a labeled debug grid. Only `de_mirage`
+  has verified MapRegistry metadata.
+- Player-information replay and flash-analysis UI cards are not yet connected.
 
 ### Go CS2 parser
 
@@ -85,8 +111,10 @@ use game-specific extensions where necessary.
   - Splits rounds with `RoundStart` and `RoundEnd`
   - Samples player state from `FrameDone`
   - Captures damage, kill, weapon fire, flash, grenade projectile, and bomb events
-  - Ignores warmup rounds
+  - Handles explicit round lifecycle states and ignores warmup rounds
   - Handles nil players and world damage defensively
+  - Emits stable canonical projectile IDs, three clock coordinates, eye
+    positions, raw engine-spotted transitions, capabilities, and parse quality
 - `services/demo-parser-go/internal/model/model.go`
   - JSON DTOs matching the TypeScript domain contract
 
@@ -98,6 +126,10 @@ use game-specific extensions where necessary.
   - Checks representative Go JSON fields against the TypeScript contract
 - `test/fixtures/parsed-match.json`
   - Representative parser output
+- `test/flash-effectiveness.test.ts`
+  - Covers flash grouping, classification, evidence integrity, fallback IDs,
+    incomplete rounds, deterministic output, scene features, and agent-tool
+    integration
 
 Run TypeScript tests:
 
@@ -105,7 +137,34 @@ Run TypeScript tests:
 npm test
 ```
 
-At handoff, all three Node tests pass.
+Node, Web, Go, replay-bundle, parser-contract, and Flash Analyzer tests pass in
+the current workspace.
+
+### Replay UI operational notes
+
+- Start with `npm run dev`; production output is created by `npm run build`.
+- Load real data with `?bundle=/@fs/E:/cs2demobetter/output/<bundle>/` during
+  local Vite development, or enter an HTTP bundle base URL in the page.
+- Bundle v1 uses `manifest.json`, `players.json`, `maps/map-metadata.json`, and
+  `rounds/round-NNN.json`; raw spotted facts remain separate sidecars.
+- `de_mirage` is the only verified map. A bundle radar is optional; absent or
+  unknown assets produce a debug grid and capability warning, not a blank page.
+- The single ReplayClock is `PlaybackEngine`. Components derive tick/time from
+  its snapshot. Player queries use ordered frames, binary search, bounded
+  interpolation, shortest-path yaw, maximum state age, and teleport guards.
+- Selecting a player highlights/details it without changing time. Route modes
+  are `all`, `selected`, and `hidden`; no mode is called POV.
+- Timeline supports exact-tick seek and type/player filters. Weapon fire,
+  damage, kills, flash, utility phases, and objective events remain available.
+- Smoke/fire active areas are approximate; Source 2 utility and C4 gaps are
+  surfaced rather than synthesized.
+- Canvas updates on requestAnimationFrame without React state on every frame.
+  Routes/events are indexed once, timelines are bucketed, and event DOM is
+  capped. Development-only metrics expose draw and round counts.
+- Vitest covers clock, interpolation, indexing, race-safe round selection,
+  focus/routes, missing radar/unknown maps, and responsive-safe controls.
+- Complex analyzer additions are paused. Player Information Replay is not
+  implemented; engine-spotted is retained only as raw future input.
 
 ## Parse Command
 
@@ -127,32 +186,31 @@ ticks. The default sample interval is 200 ms.
 
 ## Verification Status
 
-The previous execution environment had Node 24 but no Go compiler and no real
-CS2 `.dem` file.
-
-Therefore:
-
-- TypeScript tests were executed and passed.
-- The Go code was written against the official demoinfocs-golang v5.2.0 API.
-- The Go module has not yet been compiled locally.
-- A real demo has not yet been parsed.
-- `go.sum` has not yet been generated.
-
-The first VSCode task must be to compile the Go service and fix any API or
-formatting issue revealed by the real toolchain. Do not assume the parser is
-production-ready until this succeeds.
+- demoinfocs-golang v5.2.0 is the compiled and tested production parser.
+- Go 1.24+ tooling, `go.sum`, `gofmt`, unit/integration tests, and builds have
+  been exercised locally.
+- Real CS2 GOTV demos have been parsed into canonical JSON and manually checked
+  at selected round, event, utility, flash, and spotted timings.
+- Canonical JSON has been converted into deterministic Browser Replay Bundles;
+  JSON/gzip integrity and count preservation are tested.
+- The 2D omniscient Mirage replay player builds and its Web tests pass.
+- Raw `m_bSpotted` / `m_bSpottedByMask`, flash duration, and flash max-alpha
+  fields were cross-checked against demoparser2 0.41.4. demoparser2 remains a
+  diagnostic tool only.
+- Flash Effectiveness Analyzer v1 has synthetic coverage and has run against a
+  real 21-round canonical match. Its labels still require targeted client QA.
+- Current production map support is limited to `de_mirage` metadata.
 
 ## Immediate Next Tasks
 
-1. Install or confirm Go 1.24+.
-2. Run `go mod tidy`, `gofmt`, and `go test ./...` in
-   `services/demo-parser-go`.
-3. Run `go build ./cmd/demoparser`.
-4. Parse one real CS2 demo with `-pretty` enabled.
-5. Inspect round count, player IDs, states, event ticks, positions, and file size.
-6. Add Go unit tests around collector helpers and malformed input handling.
-7. Load the generated JSON in the TypeScript analyzer.
-8. Replace hard-coded test data with a sanitized real-demo fixture where safe.
+1. Manually exercise full rounds on desktop/mobile, especially dense utility
+   rounds and C4 sequences.
+2. Add an explicit analysis sidecar before connecting Flash Analyzer cards.
+3. Start **Player Information Replay v1** only after omniscient replay QA. That
+   phase owns observer selection, engine-spotted information, independent
+   knowledge state, age/confidence, known utility, last-known positions, FOV,
+   map LOS, smoke edges, and flash influence.
+4. Keep new complex analyzers paused while Replay UI behavior stabilizes.
 
 ## Player-Centric Replay Direction
 
@@ -283,3 +341,27 @@ and data model. Desktop packaging can be added later with Tauri or Electron.
 - Radar transforms, map assets, geometry, smoke volumes, and LOS are not yet
   implemented.
 - No LLM provider is connected yet. Only the agent tool boundary exists.
+- Flash Effectiveness Analyzer v1 uses provisional 5,000 ms contact horizon,
+  500 ms material-duration threshold, 5,000 ms duration normalization, 400 ms
+  weapon-fire follow-up, and 400 ms sampled-state age thresholds.
+
+## Known Risks
+
+- Flash duration is total engine-recorded affected time, not exact full-white
+  time. It must not be presented as screen alpha.
+- `m_flFlashMaxAlpha` was 255 for every active-flash row in the checked GOTV
+  demo and often remained 255 after duration reached zero; it is not part of
+  the canonical schema.
+- Engine spotted is an engine/radar fact, not LOS, FOV, or actual vision.
+- Flash classifications cannot observe voice communication, tactical intent,
+  map geometry, or exact smoke-edge visibility. Timing overlap is described as
+  overlap, not proof of causation.
+- Missing projectile IDs, ambiguous concurrent flashes, old sampled states,
+  and incomplete rounds reduce confidence.
+- Only Mirage radar metadata and the omniscient replay mode are currently
+  supported.
+- Browser playback never parses canonical JSON. It loads the manifest, player
+  slots, and one selected round; stale round responses cannot overwrite the
+  latest selection.
+- Smoke/fire circles are approximate 2D areas, not exact 3D volumes or
+  visibility. Bomb UI displays only objective events emitted by the parser.

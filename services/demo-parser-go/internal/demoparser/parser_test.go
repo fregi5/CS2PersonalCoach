@@ -95,6 +95,7 @@ func TestParseFileRejectsCorruptDemoWithReadableError(t *testing.T) {
 func TestJSONSerializationContract(t *testing.T) {
 	sha := strings.Repeat("a", 64)
 	match := model.MatchData{
+		SchemaVersion:    canonicalSchemaVersion,
 		ID:               sha,
 		SourceDemoSHA256: sha,
 		Game:             "cs2",
@@ -116,7 +117,10 @@ func TestJSONSerializationContract(t *testing.T) {
 			Status:                "official",
 			Complete:              true,
 			Players:               []model.PlayerRef{},
-			States:                []model.PlayerState{},
+			States: []model.PlayerState{{
+				Clock: model.Clock{Tick: 20, DemoFrame: 15, DemoTimeMS: 200}, PlayerID: "observer",
+				Position: model.Vec3{X: 1, Y: 2, Z: 3}, EyePosition: &model.Vec3{X: 1, Y: 2, Z: 67},
+			}},
 			Events: []any{model.FlashEvent{
 				Clock:             model.Clock{Tick: 25, DemoFrame: 20, DemoTimeMS: 250},
 				Type:              "flash",
@@ -124,6 +128,10 @@ func TestJSONSerializationContract(t *testing.T) {
 				DurationMS:        1000,
 				ProjectileID:      "grenade:r01:e42:t20",
 				CorrelationStatus: "linked",
+			}},
+			EngineSpottedTransitions: []model.EngineSpottedTransition{{
+				Clock: model.Clock{Tick: 26, DemoFrame: 21, DemoTimeMS: 260}, ObserverID: "observer",
+				TargetID: "victim", Spotted: true, Source: "engineSpotted",
 			}},
 		}},
 		ParseQuality: model.ParseQuality{
@@ -133,6 +141,9 @@ func TestJSONSerializationContract(t *testing.T) {
 			DuplicateRoundNumbers: []int{},
 			Anomalies:             []string{},
 		},
+		Capabilities: model.MatchCapabilities{EngineSpotted: model.Capability{
+			Status: "available", Precision: "per-frame", Source: "demoinfocs:IsSpottedBy",
+		}},
 	}
 
 	data, err := json.Marshal(match)
@@ -140,6 +151,7 @@ func TestJSONSerializationContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, field := range []string{
+		`"schemaVersion":"tactical-fps-canonical/1.0"`,
 		`"sourceDemoSha256":"` + sha + `"`,
 		`"mapIdSource":"parser"`,
 		`"resultDemoFrame":25`,
@@ -149,6 +161,10 @@ func TestJSONSerializationContract(t *testing.T) {
 		`"demoFrame":20`,
 		`"demoTimeMs":250`,
 		`"projectileId":"grenade:r01:e42:t20"`,
+		`"eyePosition":{"x":1,"y":2,"z":67}`,
+		`"observerId":"observer"`,
+		`"source":"engineSpotted"`,
+		`"precision":"per-frame"`,
 		`"parseQuality"`,
 	} {
 		if !strings.Contains(string(data), field) {

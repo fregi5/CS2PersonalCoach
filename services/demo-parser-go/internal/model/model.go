@@ -32,6 +32,7 @@ type PlayerState struct {
 	Clock
 	PlayerID       string       `json:"playerId"`
 	Position       Vec3         `json:"position"`
+	EyePosition    *Vec3        `json:"eyePosition,omitempty"`
 	Yaw            float32      `json:"yaw"`
 	Pitch          float32      `json:"pitch"`
 	Health         int          `json:"health"`
@@ -46,6 +47,18 @@ type PlayerState struct {
 	Money          int          `json:"money"`
 	EquipmentValue int          `json:"equipmentValue"`
 	Weapon         *WeaponState `json:"weapon,omitempty"`
+}
+
+// EngineSpottedTransition is a transition of Source 2's engine spotted bit.
+// It is not line-of-sight, field-of-view, or a perception inference.
+type EngineSpottedTransition struct {
+	Clock
+	ObserverID string `json:"observerId"`
+	TargetID   string `json:"targetId"`
+	Spotted    bool   `json:"spotted"`
+	Source     string `json:"source"`
+	Synthetic  bool   `json:"synthetic,omitempty"`
+	Reason     string `json:"reason,omitempty"`
 }
 
 type EliminationEvent struct {
@@ -116,61 +129,79 @@ type FlashEvent struct {
 }
 
 type RoundData struct {
-	Number                int           `json:"number"`
-	TickRate              int           `json:"tickRate"`
-	StartTick             int           `json:"startTick"`
-	StartDemoFrame        int           `json:"startDemoFrame"`
-	StartDemoTimeMS       int64         `json:"startDemoTimeMs"`
-	FreezeEndTick         int           `json:"freezeEndTick"`
-	FreezeEndDemoFrame    int           `json:"freezeEndDemoFrame"`
-	FreezeEndDemoTimeMS   int64         `json:"freezeEndDemoTimeMs"`
-	ResultTick            int           `json:"resultTick"`
-	ResultDemoFrame       int           `json:"resultDemoFrame"`
-	ResultDemoTimeMS      int64         `json:"resultDemoTimeMs"`
-	OfficialEndTick       int           `json:"officialEndTick"`
-	OfficialEndDemoFrame  int           `json:"officialEndDemoFrame"`
-	OfficialEndDemoTimeMS int64         `json:"officialEndDemoTimeMs"`
-	EndTick               int           `json:"endTick"`
-	Status                string        `json:"status"`
-	Complete              bool          `json:"complete"` // Compatibility: status == official.
-	WinnerTeamID          string        `json:"winnerTeamId"`
-	EndReason             int           `json:"endReason"`
-	Players               []PlayerRef   `json:"players"`
-	States                []PlayerState `json:"states"`
-	Events                []any         `json:"events"`
+	Number                   int                       `json:"number"`
+	TickRate                 int                       `json:"tickRate"`
+	StartTick                int                       `json:"startTick"`
+	StartDemoFrame           int                       `json:"startDemoFrame"`
+	StartDemoTimeMS          int64                     `json:"startDemoTimeMs"`
+	FreezeEndTick            int                       `json:"freezeEndTick"`
+	FreezeEndDemoFrame       int                       `json:"freezeEndDemoFrame"`
+	FreezeEndDemoTimeMS      int64                     `json:"freezeEndDemoTimeMs"`
+	ResultTick               int                       `json:"resultTick"`
+	ResultDemoFrame          int                       `json:"resultDemoFrame"`
+	ResultDemoTimeMS         int64                     `json:"resultDemoTimeMs"`
+	OfficialEndTick          int                       `json:"officialEndTick"`
+	OfficialEndDemoFrame     int                       `json:"officialEndDemoFrame"`
+	OfficialEndDemoTimeMS    int64                     `json:"officialEndDemoTimeMs"`
+	EndTick                  int                       `json:"endTick"`
+	Status                   string                    `json:"status"`
+	Complete                 bool                      `json:"complete"` // Compatibility: status == official.
+	WinnerTeamID             string                    `json:"winnerTeamId"`
+	EndReason                int                       `json:"endReason"`
+	Players                  []PlayerRef               `json:"players"`
+	States                   []PlayerState             `json:"states"`
+	Events                   []any                     `json:"events"`
+	EngineSpottedTransitions []EngineSpottedTransition `json:"engineSpottedTransitions"`
+}
+
+type Capability struct {
+	Status    string `json:"status"`
+	Precision string `json:"precision"`
+	Source    string `json:"source"`
+}
+
+type MatchCapabilities struct {
+	EngineSpotted Capability `json:"engineSpotted"`
 }
 
 type ParseQuality struct {
-	ParsedRoundCount             int      `json:"parsedRoundCount"`
-	CompleteRoundCount           int      `json:"completeRoundCount"`
-	IncompleteRoundCount         int      `json:"incompleteRoundCount"`
-	OfficialRoundCount           int      `json:"officialRoundCount"`
-	ResultOnlyRoundCount         int      `json:"resultOnlyRoundCount"`
-	PartialRoundCount            int      `json:"partialRoundCount"`
-	WarmupRoundCountIgnored      int      `json:"warmupRoundCountIgnored"`
-	DuplicateRoundNumbers        []int    `json:"duplicateRoundNumbers"`
-	OutOfRangeEventCount         int      `json:"outOfRangeEventCount"`
-	ParserWarningCount           int      `json:"parserWarningCount"`
-	FinalTotalRoundsPlayed       int      `json:"finalTotalRoundsPlayed"`
-	RoundEndCount                int      `json:"roundEndCount"`
-	RoundEndOfficialCount        int      `json:"roundEndOfficialCount"`
-	LinkedProjectileEventCount   int      `json:"linkedProjectileEventCount"`
-	UnlinkedProjectileEventCount int      `json:"unlinkedProjectileEventCount"`
-	InfernoEntityEventCount      int      `json:"infernoEntityEventCount"`
-	SupplementalFireEventCount   int      `json:"supplementalFireEventCount"`
-	DeduplicatedFireEventCount   int      `json:"deduplicatedFireEventCount"`
-	Anomalies                    []string `json:"anomalies"`
+	ParsedRoundCount              int      `json:"parsedRoundCount"`
+	CompleteRoundCount            int      `json:"completeRoundCount"`
+	IncompleteRoundCount          int      `json:"incompleteRoundCount"`
+	OfficialRoundCount            int      `json:"officialRoundCount"`
+	ResultOnlyRoundCount          int      `json:"resultOnlyRoundCount"`
+	PartialRoundCount             int      `json:"partialRoundCount"`
+	WarmupRoundCountIgnored       int      `json:"warmupRoundCountIgnored"`
+	DuplicateRoundNumbers         []int    `json:"duplicateRoundNumbers"`
+	OutOfRangeEventCount          int      `json:"outOfRangeEventCount"`
+	ParserWarningCount            int      `json:"parserWarningCount"`
+	FinalTotalRoundsPlayed        int      `json:"finalTotalRoundsPlayed"`
+	RoundEndCount                 int      `json:"roundEndCount"`
+	RoundEndOfficialCount         int      `json:"roundEndOfficialCount"`
+	LinkedProjectileEventCount    int      `json:"linkedProjectileEventCount"`
+	UnlinkedProjectileEventCount  int      `json:"unlinkedProjectileEventCount"`
+	InfernoEntityEventCount       int      `json:"infernoEntityEventCount"`
+	SupplementalFireEventCount    int      `json:"supplementalFireEventCount"`
+	DeduplicatedFireEventCount    int      `json:"deduplicatedFireEventCount"`
+	EngineSpottedTransitionCount  int      `json:"engineSpottedTransitionCount"`
+	EngineSpottedSyntheticCount   int      `json:"engineSpottedSyntheticCount"`
+	EngineSpottedReadFailureCount int      `json:"engineSpottedReadFailureCount"`
+	EyePositionStateCount         int      `json:"eyePositionStateCount"`
+	EyePositionUnavailableCount   int      `json:"eyePositionUnavailableCount"`
+	Anomalies                     []string `json:"anomalies"`
 }
 
 type MatchData struct {
-	ID               string       `json:"id"`
-	SourceDemoSHA256 string       `json:"sourceDemoSha256"`
-	Game             string       `json:"game"`
-	MapID            string       `json:"mapId"`
-	MapIDSource      string       `json:"mapIdSource"`
-	ParserVersion    string       `json:"parserVersion"`
-	SampleIntervalMS int          `json:"sampleIntervalMs"`
-	Rounds           []RoundData  `json:"rounds"`
-	Warnings         []string     `json:"warnings,omitempty"`
-	ParseQuality     ParseQuality `json:"parseQuality"`
+	SchemaVersion    string            `json:"schemaVersion"`
+	ID               string            `json:"id"`
+	SourceDemoSHA256 string            `json:"sourceDemoSha256"`
+	Game             string            `json:"game"`
+	MapID            string            `json:"mapId"`
+	MapIDSource      string            `json:"mapIdSource"`
+	ParserVersion    string            `json:"parserVersion"`
+	SampleIntervalMS int               `json:"sampleIntervalMs"`
+	Rounds           []RoundData       `json:"rounds"`
+	Warnings         []string          `json:"warnings,omitempty"`
+	ParseQuality     ParseQuality      `json:"parseQuality"`
+	Capabilities     MatchCapabilities `json:"capabilities"`
 }

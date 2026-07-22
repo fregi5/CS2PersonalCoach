@@ -47,16 +47,17 @@ func (l *roundLifecycle) start(number int, at model.Clock, tickRate int) *model.
 	}
 	l.seenNumbers[number] = true
 	l.match.Rounds = append(l.match.Rounds, model.RoundData{
-		Number:          number,
-		TickRate:        tickRate,
-		StartTick:       at.Tick,
-		StartDemoFrame:  at.DemoFrame,
-		StartDemoTimeMS: at.DemoTimeMS,
-		EndTick:         at.Tick,
-		Status:          "partial",
-		Players:         []model.PlayerRef{},
-		States:          []model.PlayerState{},
-		Events:          []any{},
+		Number:                   number,
+		TickRate:                 tickRate,
+		StartTick:                at.Tick,
+		StartDemoFrame:           at.DemoFrame,
+		StartDemoTimeMS:          at.DemoTimeMS,
+		EndTick:                  at.Tick,
+		Status:                   "partial",
+		Players:                  []model.PlayerRef{},
+		States:                   []model.PlayerState{},
+		Events:                   []any{},
+		EngineSpottedTransitions: []model.EngineSpottedTransition{},
 	})
 	l.current = &l.match.Rounds[len(l.match.Rounds)-1]
 	l.resultSeen = false

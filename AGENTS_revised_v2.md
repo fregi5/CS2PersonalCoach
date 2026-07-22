@@ -12,6 +12,15 @@ supported replay-data path becomes available.
 This is not only a 2D demo viewer. The product should explain why a round was
 won or lost and help average players turn replay data into actionable advice.
 
+The current MVP is specifically composed of two layers:
+
+1. Deterministic, rule-based personal replay analysis.
+2. Retrieval and comparison against structurally similar high-level reference rounds.
+
+Training an end-to-end coaching model is not required for the MVP. The system
+must first produce reliable structured facts, findings, labels, and high-level
+reference cases that may later become training data.
+
 Core product outcomes:
 
 - Per-round 2D routes and playback
@@ -21,6 +30,10 @@ Core product outcomes:
 - Tradeability, team synchronization, sightline, and decision analysis
 - Player-centric replay based on what the selected player could know
 - Evidence-backed coaching reports generated through interchangeable LLMs
+- Retrieval of multiple similar high-level rounds as contextual references
+- Reference sources including professional matches, professional matchmaking,
+  and verified elite-ranked public matchmaking
+- Side-by-side comparison of routes, spacing, utility timing, and decision timing
 - Shared PC and mobile data through a common backend
 
 ## Product Principle
@@ -39,14 +52,120 @@ Every coaching conclusion should reference structured evidence such as:
 Deterministic analyzers establish facts. Agent tools expose those facts. LLMs
 turn them into understandable coaching language.
 
+## Current Product Scope
+
+### Phase 1: Deterministic Personal Review
+
+The first deliverable is a useful replay-analysis product without requiring a
+trained tactical model.
+
+Priority analysis areas:
+
+- 2D replay, routes, positions, view direction, and event timeline
+- First death, tradeability, and trade timing
+- Entry/trader spacing and synchronization
+- Flash effectiveness and whether its useful window was exploited
+- Utility timing relative to teammate movement
+- Damage, health, equipment, and economy changes
+- Man-advantage conversion and unnecessary risk
+- Route exposure, angle-clearing order, and repeated tendencies
+- Confidence-aware death and mistake classification
+- One primary issue and at most two secondary issues per round
+
+### Phase 2: High-Level Reference Case Retrieval
+
+The reference library should not be limited to professional tournament matches.
+Tournament play, professional matchmaking, and elite public matchmaking have
+different communication, coordination, role stability, risk tolerance, and
+tactical structure.
+
+Initial reference sources may include:
+
+- Professional tournament matches
+- Professional players' Faceit, Premier, or other supported matchmaking demos
+- Verified elite-ranked public players and high-Elo specialists
+- Curated team-practice or scrim data when legally and technically available
+- Strong ordinary-player examples that match the target user's skill bracket
+
+Reference rounds are searchable examples, not unquestionable ground truth and
+not an immediate end-to-end training set.
+
+Every reference match should include source and environment metadata such as:
+
+- `sourceType`: `pro_match`, `pro_matchmaking`, `elite_matchmaking`,
+  `curated_scrim`, or `skill_bracket_reference`
+- Player identity verification status and ranking or competition level
+- Queue, platform, region, team-party size, and solo/stack context when known
+- Game version, map version, event date, and data provenance
+- Whether team voice, fixed roles, or pre-planned tactics are likely available
+
+Each round should also be indexed by tactical and state features such as:
+
+- Map, side, score, round time, alive count, economy, and equipment
+- Bomb state, controlled regions, inferred roles, and team formation
+- Active utility, recent information, contact timing, and engagement location
+- Route shape, spacing, rotation timing, and objective timing
+
+Retrieval should prefer cases from the most comparable environment. For a solo
+matchmaking player, elite matchmaking examples may be more relevant than a fully
+coordinated professional tournament execute. Professional match cases may still
+be useful for utility design, spacing ideals, angle coverage, and team concepts,
+but the report must disclose the environment mismatch.
+
+The retrieval layer should return several relevant cases and distributions,
+rather than one supposedly correct high-level answer. Comparisons must explain
+which observable conditions are similar, which important conditions differ, and
+why the selected reference environment is appropriate.
+
+## AI and Agent Boundaries
+
+The Agent is an orchestration and explanation layer, not the source of match
+facts.
+
+The Agent may:
+
+- Query parsed match facts and deterministic analyzer results
+- Retrieve similar high-level reference cases
+- Compare structured timing, position, route, and utility evidence
+- Rank existing findings
+- Generate player-facing explanations and answer follow-up questions
+
+The Agent and LLM must not:
+
+- Parse raw `.dem` files directly
+- Recalculate distances, timing, visibility, or utility effects from prose
+- Treat a single professional action as the unique correct decision
+- Infer voice communication, planned roles, or tactical intent as known facts
+- Label a decision definitively wrong when required context is unavailable
+- Judge decision quality only from whether the round was won or lost
+- overwrite deterministic evidence returned by analyzers
+
+## Future Model Training
+
+Model training is a later enhancement, not a prerequisite for the current
+product.
+
+Possible future work includes:
+
+- Tactical-scene classification
+- Round-state value or win-probability estimation
+- Action-distribution prediction from structured temporal state
+- Repeated tendency detection across many matches
+- Offline imitation learning or offline reinforcement learning
+
+Any future model must consume versioned structured state and evidence labels.
+An end-to-end `demo -> LLM -> coaching report` pipeline is explicitly out of
+scope.
+
 ## Current Architecture
 
 ```text
-CS2 .dem
+CS2 player / professional .dem
   -> Go demo parser (demoinfocs-golang)
   -> canonical match JSON
   -> TypeScript deterministic analyzers
-  -> evidence-backed findings
+  -> evidence-backed findings and scene features
+  -> high-level reference-case index and similarity retrieval
   -> agent tools
   -> selectable LLM provider
   -> Web / PC / mobile clients
@@ -153,6 +272,15 @@ production-ready until this succeeds.
 6. Add Go unit tests around collector helpers and malformed input handling.
 7. Load the generated JSON in the TypeScript analyzer.
 8. Replace hard-coded test data with a sanitized real-demo fixture where safe.
+9. Define a versioned `RoundSceneFeature` contract for similarity retrieval.
+10. Define `ReferenceSourceMetadata` for tournament, professional matchmaking,
+    elite matchmaking, scrim, and skill-bracket reference data.
+11. Import a small mixed reference corpus and generate round-level metadata.
+12. Implement a transparent baseline similarity search before using embeddings.
+13. Weight environment compatibility separately from tactical-state similarity.
+14. Add a comparison response containing matched features, differing context,
+    environment mismatch, and evidence links into both the player round and
+    reference cases.
 
 ## Player-Centric Replay Direction
 
@@ -243,6 +371,85 @@ supported by reliable evidence:
 
 For each round, surface one primary issue and at most two secondary issues.
 
+## High-Level Reference Case Retrieval Requirements
+
+Start with interpretable retrieval rather than opaque semantic embeddings.
+
+A baseline retrieval score should contain at least two separately inspectable
+components:
+
+1. Environment compatibility: tournament or matchmaking context, skill level,
+   solo/stack status, queue, region, and likely coordination level.
+2. Tactical-state similarity: observable round state, positions, timing, utility,
+   formation, and objective conditions.
+
+The final ranking may combine both components, but the API and UI must expose
+them separately.
+
+Tactical-state similarity may combine normalized differences and categorical
+matches for:
+
+- Map, side, region, and tactical phase
+- Round time and alive-count state
+- Team and opponent equipment value
+- Bomb state and objective progress
+- Utility coverage and recent utility usage
+- Teammate spacing and formation
+- Contact location and first-engagement timing
+- Selected player's inferred role and route segment
+
+Every retrieval result should return:
+
+```ts
+type ReferenceSourceType =
+  | "pro_match"
+  | "pro_matchmaking"
+  | "elite_matchmaking"
+  | "curated_scrim"
+  | "skill_bracket_reference";
+
+interface ReferenceSourceMetadata {
+  sourceType: ReferenceSourceType;
+  verifiedIdentity: boolean;
+  playerLevel?: string;
+  platform?: string;
+  queue?: string;
+  region?: string;
+  partySize?: number;
+  provenance: string;
+}
+
+interface ReferenceCaseMatch {
+  matchId: string;
+  roundNumber: number;
+  selectedPlayerId?: string;
+  source: ReferenceSourceMetadata;
+  environmentCompatibilityScore: number;
+  tacticalSimilarityScore: number;
+  overallScore: number;
+  matchedFeatures: string[];
+  differingContext: string[];
+  environmentWarnings: string[];
+  evidenceIds: string[];
+}
+```
+
+Never present the highest-scoring reference case as a mandatory solution.
+The UI and coaching report should describe it as a comparable example and name
+its source environment.
+
+When multiple source types are available, the UI should allow filtering by:
+
+- Closest matchmaking context
+- Professional tournament concepts
+- Professional-player matchmaking
+- Elite public matchmaking
+- Similar skill bracket
+
+A report may intentionally show both a context-matched example and a
+professional ideal, but it must explain the different purposes of those two
+references.
+
 ## UI Direction
 
 Build the usable replay tool as the first screen, not a marketing landing page.
@@ -268,6 +475,12 @@ and data model. Desktop packaging can be added later with Tauri or Electron.
 - Avoid sending full raw demo data to an LLM.
 - Keep LLM providers behind one adapter interface.
 - Bind every generated coaching statement to evidence IDs.
+- Bind every high-level comparison to both player and reference evidence IDs.
+- Preserve game version, map version, event date, source type, queue context,
+  ranking level, party size, region, and provenance when available.
+- Keep all reference cases separate from normative labels.
+- Prefer references from comparable play environments before comparing raw skill.
+- Explicitly disclose tournament-versus-matchmaking context mismatches.
 - Use stable team IDs separately from current T/CT side.
 - Treat parser warnings and partially corrupt demos as expected input cases.
 - Large matches should be split by round for browser delivery.
@@ -283,3 +496,7 @@ and data model. Desktop packaging can be added later with Tauri or Electron.
 - Radar transforms, map assets, geometry, smoke volumes, and LOS are not yet
   implemented.
 - No LLM provider is connected yet. Only the agent tool boundary exists.
+- No mixed high-level reference corpus or case index is implemented yet.
+- The first retrieval implementation should be deterministic and explainable;
+  vector embeddings may be added only after the feature contract is validated.
+- No end-to-end tactical coaching model is part of the current MVP.

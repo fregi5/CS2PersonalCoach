@@ -4,10 +4,32 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --experimental-strip-types --test",
-    "check": "node --experimental-strip-types --test"
+    "dev": "vite --config vite.config.ts",
+    "test": "npm run test:node && npm run test:web",
+    "test:node": "node --experimental-strip-types --test test/*.test.ts",
+    "test:web": "vitest run --config vite.config.ts",
+    "check": "npm run typecheck && npm test",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build --config vite.config.ts",
+    "build:replay": "node --experimental-strip-types src/replay/cli.ts"
   },
   "engines": {
     "node": ">=22.6"
+  },
+  "dependencies": {
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.2",
+    "@types/node": "^26.1.1",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.3",
+    "jsdom": "^29.1.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.1.5",
+    "vitest": "^4.1.10"
   }
 }

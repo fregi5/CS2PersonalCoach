@@ -86,6 +86,70 @@ go run ./cmd/demoparser \
 
 The CLI defaults the output path to the input filename with a `.json` extension.
 
+## Raw engine spotted transitions
+
+For every `FrameDone`, the parser evaluates enemy observer/target pairs with
+`target.IsSpottedBy(observer)`. This reads Source 2
+`m_bSpottedByMask.0000/.0001`. It is an engine/radar spotted bit, not line of
+sight, field of view, smoke occlusion, perceivability, or an inference.
+demoinfocs also warns that multiple spotters may not behave as expected.
+
+Only changes are serialized as `engineSpottedTransitions`. The per-frame scan
+is independent of `-sample-ms`; player states and positions remain sampled at
+the configured interval. False values read from the engine are raw facts.
+Lifecycle cleanup emits `synthetic: true` plus a reason such as `roundEnd`,
+`observerDeath`, `targetDeath`, `disconnect`, or `entityUnavailable`.
+
+`match.capabilities.engineSpotted` reports `available`, `partial`, or
+`unavailable`, with `precision: per-frame` and source
+`demoinfocs:IsSpottedBy`. Missing network properties or unusual Demo types may
+reduce reliability.
+
+Player `position` remains the pawn/feet position. Sampled states additionally
+contain optional `eyePosition` when `Player.PositionEyes()` confirms that CS2
+eye-offset fields were present. The parser does not perform ray casts; future
+LOS work still requires map geometry, FOV, and smoke handling.
+
+## Spotted timing diagnostic
+
+The standalone diagnostic compares raw `m_bSpottedByMask.0000` / `.0001`
+property callbacks, `events.PlayerSpottersChanged`, the `FrameDone` matrix, and
+the transition the canonical collector would emit. It does not change the
+canonical schema or perform FOV, LOS, smoke, or actual-vision inference.
+
+```powershell
+.\demoparser.exe `
+  -input match.dem `
+  -diagnose-spotted `
+  -observer 76561198000000001 `
+  -target 76561198000000002 `
+  -tick-from 1000 `
+  -tick-to 1100 `
+  -output spotted-diagnostic.json `
+  -diagnostic-csv spotted-diagnostic.csv `
+  -pretty
+```
+
+Observer and target filters are optional. JSON contains timing comparisons and
+missed/duplicate counters; CSV contains samples for manual review. `OnUpdate`
+is public in demoinfocs v5.2.0. Handlers are attached when a pawn is first seen
+at `FrameDone`; the immediate registration callback is suppressed because it
+is not a Demo update. Entity-creation updates before first attachment cannot be
+observed through this extra handler, although the library's internally attached
+`PlayerSpottersChanged` handler may cover them.
+
+A client radar marker, a rendered enemy model, and a raw spotted-mask bit are
+distinct observations. The diagnostic never names the mask LOS or actual
+vision.
+
+`-diagnose-fields` is a separate cross-parser export for optional pawn
+properties. It safely probes `m_bSpotted`, both `m_bSpottedByMask` segments,
+`m_flFlashDuration`, and `m_flFlashMaxAlpha`, records the actual property paths,
+and inventories pawn properties containing `Spotted` or `Flash`. The default
+is one exact snapshot every 16 ingame ticks; use `-field-sample-ticks 1` only
+with a narrow `-tick-from` / `-tick-to` window. These diagnostics do not change
+canonical output.
+
 ## Build from Git or a source snapshot
 
 In a valid Git checkout, use the ordinary build command:
