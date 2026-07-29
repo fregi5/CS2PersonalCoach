@@ -44,6 +44,8 @@ type collector struct {
 	spotted                *spottedTracker
 	spottedReadSuccesses   int
 	spottedReadFailures    int
+	sound                  *soundTracker
+	soundWarningEmitted    bool
 }
 
 func ParseFile(path string, options Options) (model.MatchData, error) {
@@ -99,6 +101,7 @@ func ParseFile(path string, options Options) (model.MatchData, error) {
 		return nil
 	})
 	if c != nil {
+		c.finalizeSoundDiagnostics()
 		if c.spotted != nil && c.current != nil {
 			c.spotted.closeAll(c.clock(), "demoEnd")
 			c.appendSpottedTransitions()
@@ -134,6 +137,7 @@ func (c *collector) registerHandlers() {
 
 	c.parser.RegisterEventHandler(func(events.RoundStart) {
 		state := c.parser.GameState()
+		c.finalizeSoundDiagnostics()
 		if c.spotted != nil && c.current != nil {
 			c.spotted.closeAll(c.clock(), "roundEnd")
 			c.appendSpottedTransitions()
@@ -157,6 +161,7 @@ func (c *collector) registerHandlers() {
 		c.lastSampleTick = at.Tick - c.sampleTicks(tickRate)
 		c.roundEnded = false
 		c.spotted = newSpottedTracker()
+		c.sound = newSoundTracker(c.current, &c.match.ParseQuality)
 	})
 
 	c.parser.RegisterEventHandler(func(events.RoundFreezetimeEnd) {
@@ -246,6 +251,15 @@ func (c *collector) registerHandlers() {
 			PlayerID: playerID(event.Shooter),
 			Weapon:   equipmentName(event.Weapon),
 		})
+		c.addSoundEmission(event.Shooter, "weapon_fire", "weapon_fire_event", at, nil, nil, nil)
+	})
+	c.parser.RegisterEventHandler(func(event events.Footstep) { c.addFootstep(event.Player) })
+	c.parser.RegisterEventHandler(func(event events.PlayerSound) { c.addPlayerSound(event.Player, event.Radius, event.Duration) })
+	c.parser.RegisterEventHandler(func(event events.WeaponReload) {
+		c.addSoundEmission(event.Player, "weapon_reload", "weapon_reload_event", c.clock(), nil, nil, nil)
+	})
+	c.parser.RegisterEventHandler(func(event events.ItemDrop) {
+		c.addSoundEmission(event.Player, "item_drop", "item_drop_event", c.clock(), nil, nil, nil)
 	})
 
 	c.parser.RegisterEventHandler(func(event events.PlayerFlashed) {
@@ -315,6 +329,7 @@ func (c *collector) registerHandlers() {
 			c.appendSpottedTransitions()
 		}
 		c.lifecycle.result(at, teamIDFromState(event.WinnerState, event.Winner), int(event.Reason))
+		c.finalizeSoundDiagnostics()
 		c.roundEnded = true
 	})
 	c.parser.RegisterEventHandler(func(events.RoundEndOfficial) {
@@ -414,6 +429,13 @@ func (c *collector) addProjectileEvent(projectile *common.GrenadeProjectile, pha
 		CorrelationStatus: correlationStatus,
 		EventSource:       "projectile",
 	})
+	if phase == "thrown" || phase == "bounce" {
+		soundType := "grenade_throw"
+		if phase == "bounce" {
+			soundType = "grenade_bounce"
+		}
+		c.addSoundEmission(projectile.Thrower, soundType, "projectile_event", at, vec3Ptr(projectile.Position()), nil, nil)
+	}
 }
 
 func (c *collector) addGrenadeEvent(event events.GrenadeEvent, phase string) {
@@ -443,6 +465,9 @@ func (c *collector) addGrenadeEvent(event events.GrenadeEvent, phase string) {
 		CorrelationStatus: status,
 		EventSource:       "game_event",
 	})
+	if phase == "flash_exploded" || phase == "he_exploded" || phase == "smoke_started" || phase == "fire_started" {
+		c.addSoundEmission(event.Thrower, "grenade_detonation", "grenade_event", at, vec3Ptr(event.Position), nil, nil)
+	}
 }
 
 func (c *collector) addSupplementalFireEvent(event events.GrenadeEvent, phase string) {
@@ -511,6 +536,7 @@ func (c *collector) addObjective(action string, player *common.Player, site stri
 		PlayerID: playerID(player),
 		Site:     site,
 	})
+	c.addSoundEmission(player, "bomb_action", "bomb_event", at, nil, nil, nil)
 }
 
 func (c *collector) addEvent(event any) {

@@ -24,3 +24,12 @@ export function worldToRadar(world: Vec2 | Vec3, metadata: MapMetadata): RadarPo
     outOfBounds: x < 0 || y < 0 || x > metadata.radarWidth || y > metadata.radarHeight,
   };
 }
+
+export function radarToWorld(radar: Vec2, metadata: MapMetadata): Vec2 {
+  validateMapMetadata(metadata);
+  if (!Number.isFinite(radar.x) || !Number.isFinite(radar.y)) throw new Error("radar coordinates must be finite numbers");
+  return {
+    x: radar.x * metadata.scale + metadata.posX,
+    y: metadata.posY - radar.y * metadata.scale,
+  };
+}

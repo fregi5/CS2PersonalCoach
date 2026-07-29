@@ -110,6 +110,25 @@ contain optional `eyePosition` when `Player.PositionEyes()` confirms that CS2
 eye-offset fields were present. The parser does not perform ray casts; future
 LOS work still requires map geometry, FOV, and smoke handling.
 
+## Raw sound emission facts
+
+The canonical parser records event-timed `soundEmissions` for footstep,
+`PlayerSound`, weapon fire/reload, item drop, grenade throw/bounce/detonation,
+and bomb actions. These are source facts for server-side analysis; recording an
+emission does not prove that another player heard or noticed it.
+
+When both callbacks exist, `Footstep` and `PlayerSound` are correlated only for
+the same player, in the same round, within the documented two-tick diagnostic
+window. A `PlayerSound` radius is retained as `engine_event`; all other missing
+radii remain `unavailable` in canonical JSON. The parser never inserts guessed
+CS2 radii. `soundDiagnostics` reports exact/near matches and unmatched events.
+
+For the currently verified real demo, demoinfocs v5.2.0 produced 1,089
+`Footstep` callbacks and no `PlayerSound` callbacks. All 1,089 footsteps were
+therefore unmatched, and engine radius availability was zero. This is an
+observed property of that demo/API path, not a statement that CS2 sound is
+absent.
+
 ## Spotted timing diagnostic
 
 The standalone diagnostic compares raw `m_bSpottedByMask.0000` / `.0001`

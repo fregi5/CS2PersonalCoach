@@ -58,6 +58,8 @@ func (l *roundLifecycle) start(number int, at model.Clock, tickRate int) *model.
 		States:                   []model.PlayerState{},
 		Events:                   []any{},
 		EngineSpottedTransitions: []model.EngineSpottedTransition{},
+		SoundEmissions:           []model.SoundEmissionFact{},
+		SoundDiagnostics:         model.SoundCorrelationDiagnostics{CorrelationWindowTicks: 2, Notes: []string{"Footstep/PlayerSound correlation is diagnostic and not assumed one-to-one."}},
 	})
 	l.current = &l.match.Rounds[len(l.match.Rounds)-1]
 	l.resultSeen = false

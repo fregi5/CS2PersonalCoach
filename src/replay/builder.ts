@@ -6,6 +6,7 @@ import type { EngineSpottedTransition, MatchData, PlayerRef, PlayerState, RoundD
 import { validateMapMetadata, worldToRadar } from "./map.ts";
 import type { MapMetadata, ReplayEvent, ReplayFrame, ReplayPlayer, ReplayPlayerState, ReplayRound } from "./model.ts";
 import type { RawEngineSpottedTransition, RawPerceptionRound } from "../../packages/replay-types/src/index.ts";
+import { buildAuditoryInformationEvidence, buildSoundEmissionFacts, publicAuditoryEvidence } from "../sound/index.ts";
 
 const gzipAsync = promisify(gzip);
 const gunzipAsync = promisify(gunzip);
@@ -71,8 +72,9 @@ function replayEvent(event: RoundEvent, slots: Map<string, number>, metadata: Ma
 }
 
 function replaySpottedTransition(transition: EngineSpottedTransition, slots: Map<string, number>): RawEngineSpottedTransition {
-  const { observerId, targetId, ...clockAndState } = transition;
+  const { observerId, targetId, targetPosition, ...clockAndState } = transition;
   const output: RawEngineSpottedTransition = { ...clockAndState };
+  if (targetPosition) output.targetWorld = { ...targetPosition };
   const observerSlot = slots.get(observerId), targetSlot = slots.get(targetId);
   if (observerSlot === undefined) output.observerId = observerId; else output.observerSlot = observerSlot;
   if (targetSlot === undefined) output.targetId = targetId; else output.targetSlot = targetSlot;
@@ -123,6 +125,7 @@ export async function buildReplayBundle(options: BuildOptions): Promise<{ manife
   const players = collectPlayers(match); const slots = new Set(players.map(player => player.slot)); const slotsByID = new Map(players.map(player => [player.id, player.slot]));
   await mkdir(join(options.output, "rounds"), { recursive: true }); await mkdir(join(options.output, "maps"), { recursive: true });
   await mkdir(join(options.output, "raw-perception"), { recursive: true });
+  await mkdir(join(options.output, "auditory"), { recursive: true });
   const written: WrittenFile[] = [];
   written.push(await writeJSON(options.output, "players.json", { players }, !!options.pretty));
   written.push(await writeJSON(options.output, "maps/map-metadata.json", metadata, !!options.pretty));
@@ -140,6 +143,15 @@ export async function buildReplayBundle(options: BuildOptions): Promise<{ manife
       spottedTransitions: (round.engineSpottedTransitions ?? []).map(transition => replaySpottedTransition(transition, slotsByID)),
     };
     const rawSize = await writeJSON(options.output, rawPerceptionFile, rawPerception, !!options.pretty); written.push(rawSize);
+    const soundFacts = buildSoundEmissionFacts(round);
+    const auditory = buildAuditoryInformationEvidence(replay, players, soundFacts);
+    const auditoryFile = `auditory/round-${String(round.number).padStart(3, "0")}.json`;
+    const publicAudio = {
+      roundNumber: round.number, modelVersion: "auditory-information-v0",
+      evidence: auditory.evidence.map(publicAuditoryEvidence),
+      limitations: ["No acoustic geometry; XY radius only.", "Emitter identity and exact source position are intentionally excluded.", "Tactical-area resolution is unavailable during bundle build unless supplied by a future server analyzer."],
+    };
+    written.push(await writeJSON(options.output, auditoryFile, publicAudio, !!options.pretty));
     if (rawPerception.spottedTransitions.length !== (round.engineSpottedTransitions ?? []).length) throw new Error(`round ${round.number}: engineSpotted transition count changed`);
     for (let index = 0; index < (round.engineSpottedTransitions ?? []).length; index++) for (const field of ["tick", "demoFrame", "demoTimeMs"] as const)
       if (rawPerception.spottedTransitions[index]?.[field] !== round.engineSpottedTransitions[index]?.[field]) throw new Error(`round ${round.number}: spotted transition ${index} changed ${field}`);
@@ -157,7 +169,7 @@ export async function buildReplayBundle(options: BuildOptions): Promise<{ manife
       durationMs: endTime === null ? null : Math.max(0, endTime - round.startDemoTimeMs), file, frameCount: replay.frames.length,
       stateCount, eventCount: replay.events.length, sizeBytes: size.jsonBytes,
       winnerTeamId: round.winnerTeamId || undefined, endReason: round.endReason,
-      rawPerceptionFile, engineSpottedTransitionCount: rawPerception.spottedTransitions.length });
+      rawPerceptionFile, engineSpottedTransitionCount: rawPerception.spottedTransitions.length, auditoryFile, auditoryEvidenceCount: publicAudio.evidence.length });
     roundSizes.push({ roundNumber: round.number, jsonBytes: size.jsonBytes, gzipBytes: size.gzipBytes });
   }
   const inputStates = match.rounds.reduce((sum, round) => sum + round.states.length, 0), inputEvents = match.rounds.reduce((sum, round) => sum + round.events.length, 0);

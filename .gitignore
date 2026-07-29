@@ -1,13 +1,36 @@
+# Dependencies and tool caches
 node_modules/
-*.dem
+**/__pycache__/
+*.py[cod]
+tools/parser-comparison/.venv/
+
+# Local environment and editor files
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+
+# Build outputs and executables
+/dist/
 *.exe
 services/demo-parser-go/demoparser
-services/demo-parser-go/*.json
-/demo
-/json
-/test
-/scripts
-/output
-/maps
-/tools/parser-comparison/.venv/
+
+# Private/raw match inputs and generated data
+*.dem
+/demo/
+/json/
+/output/
 /diagnostics/
+services/demo-parser-go/*.json
+*.json.gz
+
+# Map-authoring scratch data. Final map metadata, polygons, connections and
+# project radar assets live under /maps and must remain visible to Git.
+/maps_site/
+
+# Personal learning notes: maintained locally and intentionally not committed.
+/TECHNICAL_ROUTE.local.md
+/LEARNING_ROADMAP.local.md

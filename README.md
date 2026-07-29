@@ -70,7 +70,7 @@ rejected until it can be implemented and verified. An optional
 `lowerLevelMaxUnits` selects lower/upper radar level. Coordinates are not
 clamped; `outOfBounds` reports points outside the configured radar dimensions.
 An unknown map or mismatched metadata fails the build. Currently the repository
-contains only `maps/de_mirage.json`; its translation values are attributed to
+contains `maps/mirage/de_mirage.json`; its translation values are attributed to
 the Valve overview metadata exposed by demoinfocs and should be rechecked
 against the installed CS2 VPK after map asset updates.
 
@@ -181,11 +181,12 @@ npm run build      # typecheck followed by the Vite production build
 ```
 
 Only `de_mirage` has verified MapRegistry metadata in v1. Unknown maps use the
-debug grid with an explicit warning instead of aborting. The client is
-omniscient and does not infer
-FOV, LOS, smoke occlusion, spotted state, last-known positions, sound, or team
-communication. The disabled information-perspective control will later consume
-per-observer perception sidecars through a separate `PerceptionDataSource`.
+debug grid with an explicit warning instead of aborting. Omniscient mode remains
+a direct replay of bundle facts. Development builds additionally expose an
+experimental Player Information mode backed by per-round `raw-perception/` and
+`auditory/` sidecars. It reconstructs observer-scoped spotted/damage knowledge,
+last-known positions, and anonymous auditory contacts; it does not claim FOV,
+geometry LOS, smoke occlusion, or voice communication.
 The `PlaybackEngine` has no React, DOM, Canvas, fetch, or Node file-system
 dependency; `ReplayDataSource` keeps transport behind an interface. This allows
 future Tauri and React Native renderers to reuse the core. Those clients and
@@ -194,13 +195,48 @@ perception inference are not implemented yet.
 Development mode reports loaded round bytes, state/event/route counts, draw
 time, tick, player selection, and route mode. Production hides this panel.
 Interpolation is bounded by sample gap, state age, and teleport distance; yaw
-uses the shortest angular path. The Canvas consumes a prepared `ReplayScene`,
+uses the shortest angular path and is mirrored after radar Y-axis inversion.
+Pitch remains an unmodified detail field rather than affecting the top-down
+arrow. Dead players leave no residual position marker in omniscient mode. The
+Canvas consumes a prepared `ReplayScene`,
 leaving future observer knowledge logic outside rendering.
 
-The next replay phase is **Player Information Replay v1**: independent observer
-knowledge, engine-spotted sources, information age/confidence, known utility,
-last-known positions, FOV, geometry LOS, smoke edges, and flash influence. None
-of those inferences are implemented by the omniscient player.
+### Player information and auditory engines v0
+
+`src/information/` builds evidence and player/team knowledge without reading
+future ticks. Direct observer knowledge and possible team sharing remain
+separate. Missing Mirage connection data is represented as unavailable and
+therefore does not cause invented area propagation. `PlayerInformationScene`
+never renders live enemy world truth; a development-only comparison switch is
+explicitly labelled as world truth.
+
+`src/sound/` keeps four layers separate:
+
+1. canonical `SoundEmissionFact` (server truth, including emitter and XYZ);
+2. XY radius reception for a particular listener;
+3. provisional noticeability scoring;
+4. public anonymous auditory evidence and short footstep tracks.
+
+The public `auditory/round-NNN.json` sidecar deliberately omits emitter identity
+and exact source position. Distance, repetition, duration, masking, and listener
+state weights are centralized, versioned provisional values—not CS2 official
+constants. Z is retained for tactical-area lookup but is not used as acoustic
+distance. No wall, floor, portal, occlusion, HRTF, or teammate voice model is
+implemented.
+
+In the verified real demo, demoinfocs emitted 1,089 `Footstep` events but zero
+`PlayerSound` events. Consequently the parser could not recover engine sound
+radius or validate `Footstep`/`PlayerSound` timing correlation for that file.
+It preserves this absence in diagnostics and the TypeScript layer falls back to
+clearly labelled provisional radii.
+
+Export a single audibility QA record with:
+
+```bash
+npx tsx tools/export-auditory-diagnostic.ts \
+  --input output/sound-v0-canonical.json \
+  --output diagnostics/auditory-v0-sample.json
+```
 
 ### Raw engine-spotted facts
 

@@ -22,6 +22,18 @@ func TestSpottedFalseTrueTrueFalseTransitions(t *testing.T) {
 	}
 }
 
+func TestSpottedStartCarriesStableTeamsAndTargetPosition(t *testing.T) {
+	tracker := newSpottedTracker()
+	position := model.Vec3{X: 10, Y: 20, Z: 30}
+	observer, target := spottedTestEndpoint("steam:observer", "T", 1), spottedTestEndpoint("steam:target", "CT", 2)
+	observer.TeamID, target.TeamID, target.Position = "team-a", "team-b", &position
+	tracker.observe(testClock(10), observer, target, true)
+	got := tracker.takeTransitions()
+	if len(got) != 1 || got[0].ObserverID != "steam:observer" || got[0].ObserverTeamID != "team-a" || got[0].TargetTeamID != "team-b" || got[0].TargetPosition == nil || got[0].TargetPosition.Z != 30 {
+		t.Fatalf("spotted fact lost stable identity/team/position: %+v", got)
+	}
+}
+
 func TestShortSpottedWindowBelowSamplingIntervalIsRetained(t *testing.T) {
 	tracker := newSpottedTracker()
 	observer, target := spottedTestEndpoint("observer", "T", 1), spottedTestEndpoint("target", "CT", 2)

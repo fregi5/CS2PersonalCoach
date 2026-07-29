@@ -1,4 +1,4 @@
-import type { PlayersDocument, ReplayFrame, ReplayManifest, ReplayPlayerState, ReplayRound } from "./index.ts";
+import type { AuditoryReplayRound, PlayersDocument, RawPerceptionRound, ReplayFrame, ReplayManifest, ReplayPlayerState, ReplayRound } from "./index.ts";
 
 function object(value: unknown, label: string): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(`${label} must be an object`);
@@ -43,4 +43,23 @@ export function parseRound(value: unknown): ReplayRound {
   string(data.status, "round.status"); array(data.frames, "round.frames").forEach((frame, index) => parseFrame(frame, `round.frames[${index}]`));
   array(data.events, "round.events").forEach((raw, index) => { const event = object(raw, `round.events[${index}]`); string(event.type, "event.type"); number(event.tick, "event.tick"); number(event.demoFrame, "event.demoFrame"); });
   return data as unknown as ReplayRound;
+}
+
+export function parseRawPerceptionRound(value: unknown): RawPerceptionRound {
+  const data = object(value, "raw perception round");
+  number(data.roundNumber, "rawPerception.roundNumber");
+  object(data.capabilities, "rawPerception.capabilities");
+  array(data.spottedTransitions, "rawPerception.spottedTransitions").forEach((raw, index) => {
+    const transition = object(raw, `spottedTransitions[${index}]`);
+    number(transition.tick, "spottedTransition.tick"); number(transition.demoFrame, "spottedTransition.demoFrame");
+    if (typeof transition.spotted !== "boolean") throw new Error("spottedTransition.spotted must be boolean");
+    if (transition.source !== "engineSpotted") throw new Error("spottedTransition.source must be engineSpotted");
+  });
+  return data as unknown as RawPerceptionRound;
+}
+export function parseAuditoryReplayRound(value: unknown): AuditoryReplayRound {
+  const data = object(value, "auditory replay round"); number(data.roundNumber, "auditory.roundNumber");
+  if (data.modelVersion !== "auditory-information-v0") throw new Error("unsupported auditory model version");
+  array(data.evidence, "auditory.evidence"); array(data.limitations, "auditory.limitations");
+  return data as unknown as AuditoryReplayRound;
 }

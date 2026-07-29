@@ -53,12 +53,43 @@ type PlayerState struct {
 // It is not line-of-sight, field-of-view, or a perception inference.
 type EngineSpottedTransition struct {
 	Clock
-	ObserverID string `json:"observerId"`
-	TargetID   string `json:"targetId"`
-	Spotted    bool   `json:"spotted"`
-	Source     string `json:"source"`
-	Synthetic  bool   `json:"synthetic,omitempty"`
-	Reason     string `json:"reason,omitempty"`
+	ObserverID     string `json:"observerId"`
+	TargetID       string `json:"targetId"`
+	ObserverTeamID string `json:"observerTeamId,omitempty"`
+	TargetTeamID   string `json:"targetTeamId,omitempty"`
+	TargetPosition *Vec3  `json:"targetPosition,omitempty"`
+	Spotted        bool   `json:"spotted"`
+	Source         string `json:"source"`
+	Synthetic      bool   `json:"synthetic,omitempty"`
+	Reason         string `json:"reason,omitempty"`
+}
+
+type SoundEmissionFact struct {
+	EventID string `json:"eventId"`
+	Clock
+	RoundNumber     int      `json:"roundNumber"`
+	EmitterPlayerID string   `json:"emitterPlayerId,omitempty"`
+	EmitterTeamID   string   `json:"emitterTeamId,omitempty"`
+	Position        *Vec3    `json:"position,omitempty"`
+	SoundType       string   `json:"soundType"`
+	EngineRadius    *float64 `json:"engineRadius,omitempty"`
+	DurationMS      *float64 `json:"durationMs,omitempty"`
+	Source          string   `json:"source"`
+	SourceEventIDs  []string `json:"sourceEventIds"`
+	RadiusSource    string   `json:"radiusSource"`
+	TimingPrecision string   `json:"timingPrecision"`
+}
+
+type SoundCorrelationDiagnostics struct {
+	FootstepCount                 int      `json:"footstepCount"`
+	PlayerSoundCount              int      `json:"playerSoundCount"`
+	SamePlayerSameTickCount       int      `json:"samePlayerSameTickCount"`
+	SamePlayerWithinOneTickCount  int      `json:"samePlayerWithinOneTickCount"`
+	SamePlayerWithinTwoTicksCount int      `json:"samePlayerWithinTwoTicksCount"`
+	UnmatchedFootstepCount        int      `json:"unmatchedFootstepCount"`
+	UnmatchedPlayerSoundCount     int      `json:"unmatchedPlayerSoundCount"`
+	CorrelationWindowTicks        int      `json:"correlationWindowTicks"`
+	Notes                         []string `json:"notes"`
 }
 
 type EliminationEvent struct {
@@ -129,29 +160,31 @@ type FlashEvent struct {
 }
 
 type RoundData struct {
-	Number                   int                       `json:"number"`
-	TickRate                 int                       `json:"tickRate"`
-	StartTick                int                       `json:"startTick"`
-	StartDemoFrame           int                       `json:"startDemoFrame"`
-	StartDemoTimeMS          int64                     `json:"startDemoTimeMs"`
-	FreezeEndTick            int                       `json:"freezeEndTick"`
-	FreezeEndDemoFrame       int                       `json:"freezeEndDemoFrame"`
-	FreezeEndDemoTimeMS      int64                     `json:"freezeEndDemoTimeMs"`
-	ResultTick               int                       `json:"resultTick"`
-	ResultDemoFrame          int                       `json:"resultDemoFrame"`
-	ResultDemoTimeMS         int64                     `json:"resultDemoTimeMs"`
-	OfficialEndTick          int                       `json:"officialEndTick"`
-	OfficialEndDemoFrame     int                       `json:"officialEndDemoFrame"`
-	OfficialEndDemoTimeMS    int64                     `json:"officialEndDemoTimeMs"`
-	EndTick                  int                       `json:"endTick"`
-	Status                   string                    `json:"status"`
-	Complete                 bool                      `json:"complete"` // Compatibility: status == official.
-	WinnerTeamID             string                    `json:"winnerTeamId"`
-	EndReason                int                       `json:"endReason"`
-	Players                  []PlayerRef               `json:"players"`
-	States                   []PlayerState             `json:"states"`
-	Events                   []any                     `json:"events"`
-	EngineSpottedTransitions []EngineSpottedTransition `json:"engineSpottedTransitions"`
+	Number                   int                         `json:"number"`
+	TickRate                 int                         `json:"tickRate"`
+	StartTick                int                         `json:"startTick"`
+	StartDemoFrame           int                         `json:"startDemoFrame"`
+	StartDemoTimeMS          int64                       `json:"startDemoTimeMs"`
+	FreezeEndTick            int                         `json:"freezeEndTick"`
+	FreezeEndDemoFrame       int                         `json:"freezeEndDemoFrame"`
+	FreezeEndDemoTimeMS      int64                       `json:"freezeEndDemoTimeMs"`
+	ResultTick               int                         `json:"resultTick"`
+	ResultDemoFrame          int                         `json:"resultDemoFrame"`
+	ResultDemoTimeMS         int64                       `json:"resultDemoTimeMs"`
+	OfficialEndTick          int                         `json:"officialEndTick"`
+	OfficialEndDemoFrame     int                         `json:"officialEndDemoFrame"`
+	OfficialEndDemoTimeMS    int64                       `json:"officialEndDemoTimeMs"`
+	EndTick                  int                         `json:"endTick"`
+	Status                   string                      `json:"status"`
+	Complete                 bool                        `json:"complete"` // Compatibility: status == official.
+	WinnerTeamID             string                      `json:"winnerTeamId"`
+	EndReason                int                         `json:"endReason"`
+	Players                  []PlayerRef                 `json:"players"`
+	States                   []PlayerState               `json:"states"`
+	Events                   []any                       `json:"events"`
+	EngineSpottedTransitions []EngineSpottedTransition   `json:"engineSpottedTransitions"`
+	SoundEmissions           []SoundEmissionFact         `json:"soundEmissions"`
+	SoundDiagnostics         SoundCorrelationDiagnostics `json:"soundDiagnostics"`
 }
 
 type Capability struct {
@@ -188,6 +221,7 @@ type ParseQuality struct {
 	EngineSpottedReadFailureCount int      `json:"engineSpottedReadFailureCount"`
 	EyePositionStateCount         int      `json:"eyePositionStateCount"`
 	EyePositionUnavailableCount   int      `json:"eyePositionUnavailableCount"`
+	SoundEmissionCount            int      `json:"soundEmissionCount"`
 	Anomalies                     []string `json:"anomalies"`
 }
 

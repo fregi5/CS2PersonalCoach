@@ -1,23 +1,38 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { buildTimelineMarkers, filterEvents, HttpReplayDataSource, PlaybackEngine, roundEndReasonLabel, type ReplayDataSource, type PlaybackSnapshot, type RouteDisplayMode } from "../../../packages/replay-core/src/index.ts";
-import type { ReplayEvent, ReplayManifest, ReplayPlayer, ReplayRound } from "../../../packages/replay-types/src/index.ts";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { buildRoundIndex, buildTimelineMarkers, filterEvents, HttpReplayDataSource, PlaybackEngine, resolveTacticalArea, roundEndReasonLabel, type ReplayDataSource, type PlaybackSnapshot, type ReplayScene, type RouteDisplayMode, type TacticalAreaResolution } from "../../../packages/replay-core/src/index.ts";
+import type { AuditoryReplayRound, RawPerceptionRound, ReplayEvent, ReplayManifest, ReplayPlayer, ReplayRound, Vec3 } from "../../../packages/replay-types/src/index.ts";
+import { buildInformationEvidence, buildPlayerInformationState, PlayerInformationSceneBuilder, type PlayerInformationState } from "../../../src/information/index.ts";
+import { buildAuditoryTracks, type AuditoryInformationEvidence } from "../../../src/sound/index.ts";
 import { eventCategory, eventLabel } from "./event-label.ts";
-import { ReplayCanvas } from "./ReplayCanvas.tsx";
+import { ReplayCanvas, type TacticalAreaDebugProbe } from "./ReplayCanvas.tsx";
 import { getMapConfig } from "./map-registry.ts";
+import type { TacticalAreaDataset } from "./tactical-area-data.ts";
 
 const emptySnapshot: PlaybackSnapshot = { currentTick: 0, currentTimeMs: 0, durationMs: 0, playing: false, playbackRate: 1, roundStartTick: 0, roundEndTick: 0, tickRate: 0, currentFrame: null, nextFrame: null, interpolatedPlayers: [], warnings: [] };
 const defaultBaseUrl = new URLSearchParams(location.search).get("bundle") ?? import.meta.env.VITE_REPLAY_BASE_URL ?? "/replay-bundle/";
 const defaultDataSourceFactory = (base: string): ReplayDataSource => new HttpReplayDataSource(base);
+const tacticalAreaStorageKey = "tactical-fps-coach:tactical-area-debug";
 
-export interface AppProps { createDataSource?: (baseUrl: string) => ReplayDataSource }
+function initialTacticalAreaDebug(): boolean {
+  if (!import.meta.env.DEV) return false;
+  try { return localStorage.getItem(tacticalAreaStorageKey) === "true"; } catch { return false; }
+}
 
-export function App({ createDataSource = defaultDataSourceFactory }: AppProps) {
+export interface AppProps { createDataSource?: (baseUrl: string) => ReplayDataSource; tacticalAreaDataset?: TacticalAreaDataset }
+
+export function App({ createDataSource = defaultDataSourceFactory, tacticalAreaDataset: suppliedAreaDataset }: AppProps) {
   const [baseInput, setBaseInput] = useState(defaultBaseUrl), [baseUrl, setBaseUrl] = useState(defaultBaseUrl);
   const [manifest, setManifest] = useState<ReplayManifest | null>(null), [players, setPlayers] = useState<ReplayPlayer[]>([]), [round, setRound] = useState<ReplayRound | null>(null);
   const [roundNumber, setRoundNumber] = useState<number | null>(null), [snapshot, setSnapshot] = useState(emptySnapshot), [loading, setLoading] = useState(true), [error, setError] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null), [routeMode, setRouteMode] = useState<RouteDisplayMode>("all"), [dimUnselected, setDimUnselected] = useState(true), [radarUrl, setRadarUrl] = useState<string | null>(null);
   const [eventTypes, setEventTypes] = useState<Set<string>>(new Set()), [relatedOnly, setRelatedOnly] = useState(false), [drawMetrics, setDrawMetrics] = useState({ drawTimeMs: 0, routePointCount: 0 });
+  const [tacticalAreaDebug, setTacticalAreaDebug] = useState(initialTacticalAreaDebug), [areaDataset, setAreaDataset] = useState<TacticalAreaDataset | null>(suppliedAreaDataset ?? null), [areaLoadError, setAreaLoadError] = useState<string | null>(null);
+  const [debugProbe, setDebugProbe] = useState<TacticalAreaDebugProbe | null>(null), [debugProbeZ, setDebugProbeZ] = useState(0);
+  const [rawPerception, setRawPerception] = useState<RawPerceptionRound | null>(null), [replayMode, setReplayMode] = useState<"omniscient" | "player_information">("omniscient");
+  const [auditoryRound, setAuditoryRound] = useState<AuditoryReplayRound | null>(null);
+  const [showCurrentSpotted, setShowCurrentSpotted] = useState(true), [showLastKnown, setShowLastKnown] = useState(true), [showPossibleAreas, setShowPossibleAreas] = useState(true), [showWorldTruth, setShowWorldTruth] = useState(false);
   const localRadarUrl = useRef<string | null>(null), engineRef = useRef(new PlaybackEngine()), source = useMemo(() => createDataSource(baseUrl), [baseUrl, createDataSource]);
+  const lastAreaLog = useRef<string | null>(null);
   const playerMap = useMemo(() => new Map(players.map(player => [player.slot, player])), [players]);
 
   useEffect(() => { let cancelled = false; setLoading(true); setError(null); setManifest(null); setRound(null); setSelectedSlot(null);
@@ -27,10 +42,10 @@ export function App({ createDataSource = defaultDataSourceFactory }: AppProps) {
     }).catch(reason => !cancelled && setError((reason as Error).message)).finally(() => !cancelled && setLoading(false));
     return () => { cancelled = true; }; }, [source]);
 
-  useEffect(() => { if (roundNumber === null || !manifest) return; let cancelled = false; setLoading(true); setError(null); engineRef.current.pause(); setSnapshot(emptySnapshot); setRound(null);
-    source.loadRound(roundNumber).then(nextRound => { if (cancelled) return; const entry = manifest.rounds.find(item => item.roundNumber === roundNumber)!;
+  useEffect(() => { if (roundNumber === null || !manifest) return; let cancelled = false; setLoading(true); setError(null); engineRef.current.pause(); setSnapshot(emptySnapshot); setRound(null); setRawPerception(null); setAuditoryRound(null);
+    Promise.all([source.loadRound(roundNumber), source.loadRawPerceptionRound?.(roundNumber) ?? Promise.resolve(null), source.loadAuditoryRound?.(roundNumber) ?? Promise.resolve(null)]).then(([nextRound, nextPerception, nextAuditory]) => { if (cancelled) return; const entry = manifest.rounds.find(item => item.roundNumber === roundNumber)!;
       const engine = new PlaybackEngine({ tickRate: manifest.tickRate, sampleIntervalMs: manifest.sampleIntervalMs }); engine.loadRound(nextRound); engineRef.current = engine;
-      setRound(nextRound); setSnapshot(engine.snapshot()); setSelectedSlot(previous => previous !== null && nextRound.frames.some(frame => frame.players.some(player => player.slot === previous)) ? previous : null);
+      setRound(nextRound); setRawPerception(nextPerception); setAuditoryRound(nextAuditory); setSnapshot(engine.snapshot()); setSelectedSlot(previous => previous !== null && nextRound.frames.some(frame => frame.players.some(player => player.slot === previous)) ? previous : null);
       if (entry.status !== nextRound.status) throw new Error(`回合 ${roundNumber} 状态与 manifest 不一致`);
     }).catch(reason => !cancelled && setError((reason as Error).message)).finally(() => !cancelled && setLoading(false));
     return () => { cancelled = true; }; }, [source, manifest, roundNumber]);
@@ -42,23 +57,68 @@ export function App({ createDataSource = defaultDataSourceFactory }: AppProps) {
     window.addEventListener("keydown", handler); const visibility = () => { if (document.hidden) { engineRef.current.pause(performance.now()); setSnapshot(engineRef.current.snapshot()); } };
     document.addEventListener("visibilitychange", visibility); return () => { window.removeEventListener("keydown", handler); document.removeEventListener("visibilitychange", visibility); }; }, []);
   useEffect(() => () => { if (localRadarUrl.current) URL.revokeObjectURL(localRadarUrl.current); }, []);
+  useEffect(() => {
+    if (!import.meta.env.DEV || (!tacticalAreaDebug && replayMode !== "player_information") || areaDataset) return;
+    let cancelled = false; setAreaLoadError(null);
+    import("./tactical-area-data.ts").then(module => { if (!cancelled) setAreaDataset(module.mirageTacticalAreaDataset); })
+      .catch(reason => { if (!cancelled) setAreaLoadError((reason as Error).message); });
+    return () => { cancelled = true; };
+  }, [tacticalAreaDebug, replayMode, areaDataset]);
 
   const currentPlayer = snapshot.interpolatedPlayers.find(player => player.slot === selectedSlot), roundEntry = manifest?.rounds.find(item => item.roundNumber === roundNumber);
+  const selectedPlayer = selectedSlot === null ? undefined : players.find(player => player.slot === selectedSlot);
+  const selectedWorld = currentPlayer?.world && "z" in currentPlayer.world ? currentPlayer.world as Vec3 : null;
+  const areaResolution = useMemo(() => selectedWorld && areaDataset && manifest?.mapId === areaDataset.mapId ? resolveTacticalArea(selectedWorld, areaDataset.areas) : null, [selectedWorld, areaDataset, manifest?.mapId]);
+  const informationEvidence = useMemo(() => round && rawPerception ? buildInformationEvidence({
+    round, perception: rawPerception, players,
+    resolveArea: areaDataset ? position => resolveTacticalArea(position, areaDataset.areas).selectedArea?.id : undefined,
+  }) : [], [round, rawPerception, players, areaDataset]);
+  const auditoryEvidence = useMemo(() => (auditoryRound?.evidence ?? []) as unknown as AuditoryInformationEvidence[], [auditoryRound]);
+  const auditoryTracks = useMemo(() => buildAuditoryTracks(auditoryEvidence, snapshot.currentTick), [auditoryEvidence, snapshot.currentTick]);
+  const informationState = useMemo(() => round && manifest && selectedPlayer && areaDataset ? buildPlayerInformationState({
+    tick: snapshot.currentTick, round, observerPlayerId: selectedPlayer.id, players, evidence: informationEvidence,
+    graph: areaDataset.tacticalGraph, tickRate: manifest.tickRate ?? 64, auditoryEvidence, auditoryTracks,
+  }) : null, [round, manifest, selectedPlayer, areaDataset, snapshot.currentTick, players, informationEvidence, auditoryEvidence, auditoryTracks]);
+  const informationSceneBuilder = useMemo(() => new PlayerInformationSceneBuilder(), []);
+  const buildInformationScene = useCallback((nextSnapshot: PlaybackSnapshot, route: ReturnType<typeof buildRoundIndex>, mode: RouteDisplayMode): ReplayScene | null => {
+    if (replayMode !== "player_information" || !round || !manifest || !selectedPlayer || selectedSlot === null || !areaDataset) return null;
+    const tracks = buildAuditoryTracks(auditoryEvidence, nextSnapshot.currentTick);
+    const state = buildPlayerInformationState({ tick: nextSnapshot.currentTick, round, observerPlayerId: selectedPlayer.id, players, evidence: informationEvidence, graph: areaDataset.tacticalGraph, tickRate: manifest.tickRate ?? 64, auditoryEvidence, auditoryTracks: tracks });
+    const observerTeam = round.participants?.find(participant => participant.slot === selectedSlot)?.teamId ?? selectedPlayer.teamId;
+    const friendlySlots = (round.participants ?? []).filter(participant => participant.teamId === observerTeam).map(participant => participant.slot);
+    return informationSceneBuilder.build({ snapshot: nextSnapshot, index: route, routeMode: mode, observerSlot: selectedSlot, friendlySlots, information: state });
+  }, [replayMode, round, manifest, selectedPlayer, selectedSlot, areaDataset, players, informationEvidence, auditoryEvidence, informationSceneBuilder]);
+  const stateTick = selectedSlot === null || !snapshot.currentFrame?.players.some(player => player.slot === selectedSlot) ? null : snapshot.currentFrame.tick;
   const visibleEvents = useMemo(() => round ? filterEvents(round.events, eventTypes, selectedSlot, relatedOnly) : [], [round, eventTypes, selectedSlot, relatedOnly]);
   function sync() { setSnapshot(engineRef.current.snapshot()); }
   function selectLocalRadar(file?: File) { if (!file) return; if (localRadarUrl.current) URL.revokeObjectURL(localRadarUrl.current); localRadarUrl.current = URL.createObjectURL(file); setRadarUrl(localRadarUrl.current); }
   function seekEvent(event: ReplayEvent) { engineRef.current.seekToTick(event.tick, performance.now()); sync(); }
+  function toggleTacticalAreaDebug() {
+    const next = !tacticalAreaDebug; setTacticalAreaDebug(next);
+    try { localStorage.setItem(tacticalAreaStorageKey, String(next)); } catch { /* localStorage may be unavailable in restricted browsers */ }
+  }
+  function placeDebugProbe(probe: TacticalAreaDebugProbe) {
+    setDebugProbe(probe);
+    if (selectedWorld) setDebugProbeZ(selectedWorld.z);
+  }
   const currentIndex = manifest?.rounds.findIndex(item => item.roundNumber === roundNumber) ?? -1;
+  useEffect(() => {
+    if (!import.meta.env.DEV || !tacticalAreaDebug || !areaResolution || !selectedPlayer) return;
+    const key = `${selectedPlayer.id}:${areaResolution.status}:${areaResolution.selectedArea?.id ?? areaResolution.candidateAreas.map(area => area.id).sort().join("|")}`;
+    if (lastAreaLog.current === key) return; lastAreaLog.current = key;
+    console.info("[TacticalAreaDebug]", { tick: snapshot.currentTick, playerId: selectedPlayer.id, status: areaResolution.status, area: areaResolution.selectedArea?.id, candidates: areaResolution.candidateAreas.map(area => area.id), reason: areaResolution.reason });
+  }, [tacticalAreaDebug, areaResolution, selectedPlayer, snapshot.currentTick]);
 
   return <main className="app-shell">
     <header className="topbar">
       <div><span className="eyebrow">TACTICAL FPS COACH</span><h1>2D Replay Player</h1></div>
-      <div className="mode-switch"><strong>上帝视角</strong><button disabled title="需要独立 perception sidecar">信息视角 · 尚不可用</button></div>
+      <div className="mode-switch"><button className={replayMode === "omniscient" ? "selected" : ""} onClick={() => setReplayMode("omniscient")}>Omniscient</button>{import.meta.env.DEV ? <button className={replayMode === "player_information" ? "selected" : ""} onClick={() => setReplayMode("player_information")}>Player Information (Experimental)</button> : <button disabled>Player Information · 尚不可用</button>}</div>
     </header>
     <section className="source-bar">
       <label>Replay Bundle URL<input value={baseInput} onChange={event => setBaseInput(event.target.value)} /></label>
       <button onClick={() => setBaseUrl(baseInput)}>加载</button>
       <label className="file-button">选择本地 Mirage 雷达图<input type="file" accept="image/png,image/webp,image/jpeg" onChange={event => selectLocalRadar(event.target.files?.[0])} /></label>
+      {import.meta.env.DEV && <button aria-pressed={tacticalAreaDebug} className={tacticalAreaDebug ? "debug-toggle active" : "debug-toggle"} onClick={toggleTacticalAreaDebug}>点位调试</button>}
     </section>
     {error && <div role="alert" className="error-panel"><strong>回放加载失败</strong><span>{error}</span></div>}
     {loading && <div role="status" className="loading">正在加载当前回合…</div>}
@@ -68,7 +128,7 @@ export function App({ createDataSource = defaultDataSourceFactory }: AppProps) {
       <section className="workspace">
         <div className="map-column">
           <div className="canvas-stage">
-            <ReplayCanvas engine={engineRef.current} round={round} players={players} radarUrl={radarUrl} selectedSlot={selectedSlot} routeMode={routeMode} dimUnselected={dimUnselected} onSelectPlayer={setSelectedSlot} onSnapshot={setSnapshot} onMetrics={setDrawMetrics} />
+            <ReplayCanvas engine={engineRef.current} round={round} players={players} radarUrl={radarUrl} selectedSlot={selectedSlot} routeMode={routeMode} dimUnselected={dimUnselected} tacticalAreaDebug={import.meta.env.DEV && tacticalAreaDebug && areaDataset && manifest.mapId === areaDataset.mapId ? areaDataset : null} debugProbe={debugProbe} onDebugProbe={placeDebugProbe} informationAreaDataset={replayMode === "player_information" ? areaDataset : null} buildInformationScene={buildInformationScene} showLastKnown={showLastKnown} showPossibleAreas={showPossibleAreas} showWorldTruth={import.meta.env.DEV && showWorldTruth} onSelectPlayer={setSelectedSlot} onSnapshot={setSnapshot} onMetrics={setDrawMetrics} />
             {!radarUrl && <div className="missing-radar"><strong>缺少地图图片</strong><span>请选择你合法拥有的 de_mirage radar PNG。图片只在当前浏览器会话使用，不会上传。</span></div>}
           </div>
           <PlaybackControls snapshot={snapshot} engine={engineRef.current} sync={sync} round={round} />
@@ -84,6 +144,9 @@ export function App({ createDataSource = defaultDataSourceFactory }: AppProps) {
         <aside className="info-column">
           <RoundPanel round={round} entry={roundEntry} />
           <PlayerPanel players={players} snapshot={snapshot} selectedSlot={selectedSlot} onSelect={setSelectedSlot} />
+          {import.meta.env.DEV && tacticalAreaDebug && <TacticalAreaDebugPanel roundNumber={round.roundNumber} playbackTick={snapshot.currentTick} stateTick={stateTick} player={selectedPlayer} position={selectedWorld} resolution={areaResolution} dataset={areaDataset} loadError={areaLoadError} />}
+          {import.meta.env.DEV && tacticalAreaDebug && areaDataset && <TacticalAreaProbePanel probe={debugProbe} z={debugProbeZ} setZ={setDebugProbeZ} dataset={areaDataset} />}
+          {import.meta.env.DEV && replayMode === "player_information" && <InformationDebugPanel state={informationState} rawPerception={rawPerception} selectedPlayer={selectedPlayer} selectedSlot={selectedSlot} showCurrentSpotted={showCurrentSpotted} setShowCurrentSpotted={setShowCurrentSpotted} showLastKnown={showLastKnown} setShowLastKnown={setShowLastKnown} showPossibleAreas={showPossibleAreas} setShowPossibleAreas={setShowPossibleAreas} showWorldTruth={showWorldTruth} setShowWorldTruth={setShowWorldTruth} />}
           <EventPanel events={visibleEvents} allEvents={round.events} players={playerMap} selectedSlot={selectedSlot} relatedOnly={relatedOnly} onRelatedOnly={setRelatedOnly} eventTypes={eventTypes} onEventTypes={setEventTypes} onSeek={event => { seekEvent(event); const slot = typeof event.victimSlot === "number" ? event.victimSlot : typeof event.attackerSlot === "number" ? event.attackerSlot : typeof event.playerSlot === "number" ? event.playerSlot : event.throwerSlot; if (typeof slot === "number") setSelectedSlot(slot); }} />
           {import.meta.env.DEV && <section className="panel dev-panel"><h2>性能</h2><dl><dt>回合大小</dt><dd>{roundEntry ? `${(roundEntry.sizeBytes / 1024).toFixed(1)} KiB` : "未知"}</dd><dt>状态数量</dt><dd>{round.frames.reduce((sum, frame) => sum + frame.players.length, 0)}</dd><dt>事件数量</dt><dd>{round.events.length}</dd><dt>路线点</dt><dd>{drawMetrics.routePointCount}</dd><dt>绘制耗时</dt><dd>{drawMetrics.drawTimeMs.toFixed(2)} ms</dd><dt>当前 Tick</dt><dd>{snapshot.currentTick}</dd><dt>选中玩家</dt><dd>{currentPlayer?.slot ?? "无"}</dd><dt>路线模式</dt><dd>{routeMode}</dd></dl></section>}
         </aside>
@@ -91,6 +154,89 @@ export function App({ createDataSource = defaultDataSourceFactory }: AppProps) {
       {(snapshot.warnings.length > 0 || manifest.warnings.length > 0) && <section className="warnings">{[...manifest.warnings, ...snapshot.warnings].map(warning => <p key={warning}>{warning}</p>)}</section>}
     </>}
   </main>;
+}
+
+function InformationDebugPanel({ state, rawPerception, selectedPlayer, selectedSlot, showCurrentSpotted, setShowCurrentSpotted, showLastKnown, setShowLastKnown, showPossibleAreas, setShowPossibleAreas, showWorldTruth, setShowWorldTruth }: {
+  state: PlayerInformationState | null; rawPerception: RawPerceptionRound | null; selectedPlayer?: ReplayPlayer; selectedSlot: number | null;
+  showCurrentSpotted: boolean; setShowCurrentSpotted(value: boolean): void; showLastKnown: boolean; setShowLastKnown(value: boolean): void;
+  showPossibleAreas: boolean; setShowPossibleAreas(value: boolean): void; showWorldTruth: boolean; setShowWorldTruth(value: boolean): void;
+}) {
+  if (!selectedPlayer || selectedSlot === null) return <section className="panel information-debug"><h2>Player Information (Experimental)</h2><p>必须先选择 observer player。</p></section>;
+  const active = new Map<string, boolean>();
+  for (const transition of rawPerception?.spottedTransitions ?? []) {
+    if (transition.tick > (state?.tick ?? -1) || (transition.observerSlot !== selectedSlot && transition.observerId !== selectedPlayer.id)) continue;
+    const target = transition.targetSlot === undefined ? transition.targetId : `slot:${transition.targetSlot}`;
+    if (target) active.set(target, transition.spotted);
+  }
+  return <section className="panel information-debug"><h2>Player Information (Experimental)</h2>
+    <p className="information-limits">基于 spotted 与可验证事件重建，不包含完整 FOV、地图几何 LOS、烟雾遮挡、声音及语音通信。</p>
+    <div className="information-toggles">
+      <label><input type="checkbox" checked={showCurrentSpotted} onChange={event => setShowCurrentSpotted(event.target.checked)} />spotted 当前关系</label>
+      <label><input type="checkbox" checked={showLastKnown} onChange={event => setShowLastKnown(event.target.checked)} />最后已知位置</label>
+      <label><input type="checkbox" checked={showPossibleAreas} onChange={event => setShowPossibleAreas(event.target.checked)} />可能区域</label>
+      <label className="world-truth-toggle"><input type="checkbox" checked={showWorldTruth} onChange={event => setShowWorldTruth(event.target.checked)} />world truth 对照（仅调试）</label>
+    </div>
+    <dl><dt>当前 Tick</dt><dd>{state?.tick ?? "不可用"}</dd><dt>Observer</dt><dd>{selectedPlayer.name}<small>{selectedPlayer.id}</small></dd><dt>当前 spotted edges</dt><dd>{showCurrentSpotted ? [...active.values()].filter(Boolean).length : "已隐藏"}</dd><dt>连接图</dt><dd>未配置时采用保守不扩散</dd></dl>
+    <div className="known-enemies">{state?.knownEnemies.map(enemy => <article key={enemy.enemyPlayerId}>
+      <strong>{enemy.enemyPlayerId}</strong><span>{enemy.scope} · {enemy.source}</span>
+      <span>last tick {enemy.lastKnownTick} · age {enemy.informationAgeTicks}</span>
+      <span>area {enemy.lastKnownAreaId ?? "unresolved"}</span>
+      <span>possible {enemy.possibleAreaIds.join("、") || "无"}</span>
+      <span>confidence {enemy.confidence.toFixed(2)}</span>
+      <small>{enemy.evidenceIds.join(", ")}</small>
+    </article>)}</div>
+    <h3>Auditory contacts</h3>
+    <div className="known-enemies">{state?.auditoryContacts.map(contact => <article key={contact.contactId}>
+      <strong>{contact.soundType} · {contact.noticeability}</strong>
+      <span>last tick {contact.lastHeardTick} · age {contact.informationAgeTicks}</span>
+      <span>{contact.distanceBand ?? "distance unknown"} · direction {contact.approximateDirectionDegrees?.toFixed(1) ?? "unknown"}°</span>
+      <span>possible {contact.possibleSourceAreaIds.join("、") || "无区域"}</span>
+      <span>confidence {contact.confidence.toFixed(2)}</span><small>{contact.evidenceIds.join(", ")}</small>
+    </article>)}</div>
+    {state && <p>未知敌人：{state.unknownEnemyIds.join("、") || "无"}</p>}
+  </section>;
+}
+
+function TacticalAreaProbePanel({ probe, z, setZ, dataset }: { probe: TacticalAreaDebugProbe | null; z: number; setZ(value: number): void; dataset: TacticalAreaDataset }) {
+  if (!probe) return <section className="panel tactical-area-probe"><h2>坐标探针</h2><p>点击雷达任意位置放置小点，立即获得雷达坐标和世界 X/Y。</p></section>;
+  const position = { ...probe.world, z }, resolution = resolveTacticalArea(position, dataset.areas);
+  const radarVertex = `[${probe.radar.x.toFixed(2)}, ${probe.radar.y.toFixed(2)}]`;
+  const worldPoint = `{"x": ${probe.world.x.toFixed(2)}, "y": ${probe.world.y.toFixed(2)}, "z": ${z.toFixed(2)}}`;
+  const copy = (value: string) => { void navigator.clipboard?.writeText(value); };
+  return <section className={`panel tactical-area-probe ${resolution.status}`}><h2>坐标探针</h2>
+    <p>点击地图可移动红色探针；世界 X/Y 由地图元数据反算。</p>
+    <dl>
+      <dt>雷达坐标</dt><dd>X={probe.radar.x.toFixed(2)} Y={probe.radar.y.toFixed(2)}</dd>
+      <dt>世界坐标</dt><dd>X={probe.world.x.toFixed(2)} Y={probe.world.y.toFixed(2)}</dd>
+      <dt>测试 Z</dt><dd><input aria-label="探针 Z 坐标" type="number" step="1" value={z} onChange={event => setZ(Number(event.target.value))} /></dd>
+      <dt>识别结果</dt><dd>{resolution.selectedArea?.id ?? (resolution.status === "ambiguous" ? "区域重叠" : "未识别")}</dd>
+      <dt>候选区域</dt><dd>{(resolution.candidateAreas.length ? resolution.candidateAreas : resolution.xyCandidateAreas).map(area => area.id).join("、") || "无"}</dd>
+    </dl>
+    <div className="probe-copy">
+      <label>可粘贴到 polygon<textarea aria-label="雷达 polygon 顶点" readOnly value={radarVertex} /></label><button onClick={() => copy(radarVertex)}>复制雷达 XY</button>
+      <label>世界坐标 JSON<textarea aria-label="世界坐标 JSON" readOnly value={worldPoint} /></label><button onClick={() => copy(worldPoint)}>复制世界 XYZ</button>
+    </div>
+  </section>;
+}
+
+function TacticalAreaDebugPanel({ roundNumber, playbackTick, stateTick, player, position, resolution, dataset, loadError }: { roundNumber: number; playbackTick: number; stateTick: number | null; player?: ReplayPlayer; position: Vec3 | null; resolution: TacticalAreaResolution | null; dataset: TacticalAreaDataset | null; loadError: string | null }) {
+  if (!player) return <section className="panel tactical-area-debug"><h2>点位识别调试</h2><p>请选择一名玩家以检查点位</p></section>;
+  const candidates = resolution?.candidateAreas.length ? resolution.candidateAreas : resolution?.xyCandidateAreas ?? [];
+  const selected = resolution?.selectedArea;
+  const stateAge = stateTick === null ? null : Math.max(0, playbackTick - stateTick);
+  const statusText = !resolution ? "区域数据或三维位置不可用" : resolution.status === "unmatched" ? "没有区域覆盖" : resolution.status === "ambiguous" ? "多个区域重叠，无法唯一决定" : resolution.candidateAreas.length > 1 ? "多个区域重叠（已按规则选择）" : "唯一命中";
+  return <section className={`panel tactical-area-debug ${resolution?.status ?? "unavailable"}`}><h2>点位识别调试</h2>
+    <dl>
+      <dt>播放 Tick</dt><dd>{playbackTick}</dd><dt>状态 Tick</dt><dd>{stateTick ?? "不可用"}</dd><dt>状态年龄</dt><dd>{stateAge === null ? "不可用" : `${stateAge} ticks`}</dd>
+      <dt>回合</dt><dd>{roundNumber}</dd><dt>玩家</dt><dd>{player.id}<small>{player.name}</small></dd>
+      <dt>位置</dt><dd>{position ? `X=${position.x.toFixed(2)} Y=${position.y.toFixed(2)} Z=${position.z.toFixed(2)}` : "缺少三维世界坐标"}</dd>
+      <dt>命中区域</dt><dd>{selected?.id ?? "未识别"}</dd><dt>中文名称</dt><dd>{selected?.cn ?? "未识别"}</dd><dt>区域优先级</dt><dd>{selected?.priority ?? "—"}</dd>
+      <dt>Z 范围</dt><dd>{selected ? `${selected.minZ ?? "不限"} ～ ${selected.maxZ ?? "不限"}` : "—"}</dd><dt>识别状态</dt><dd>{statusText}</dd>
+      {candidates.length > 1 && <><dt>候选区域</dt><dd>{candidates.map(area => area.id).join("、")}</dd></>}
+      {selected && candidates.length > 1 && <><dt>最终区域</dt><dd>{selected.id}</dd><dt>选择依据</dt><dd>Z 范围 + priority</dd></>}
+      <dt>原因</dt><dd>{resolution?.reason ?? loadError ?? "等待区域数据"}</dd><dt>Polygon 来源</dt><dd>{dataset?.sourcePath ?? "正在加载"}</dd>
+    </dl>
+  </section>;
 }
 
 function PlaybackControls({ snapshot, engine, sync, round }: { snapshot: PlaybackSnapshot; engine: PlaybackEngine; sync(): void; round: ReplayRound }) {

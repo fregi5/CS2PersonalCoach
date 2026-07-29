@@ -54,10 +54,29 @@ export interface PlayerState extends Clock {
 export interface EngineSpottedTransition extends Clock {
   observerId: string;
   targetId: string;
+  observerTeamId?: string;
+  targetTeamId?: string;
+  targetPosition?: Vec3;
   spotted: boolean;
   source: "engineSpotted";
   synthetic?: boolean;
   reason?: "roundEnd" | "observerDeath" | "targetDeath" | "disconnect" | "entityUnavailable" | "teamChanged" | "demoEnd";
+}
+
+export type SoundType = "footstep" | "weapon_fire" | "weapon_reload" | "item_drop" | "grenade_throw" | "grenade_bounce" | "grenade_detonation" | "bomb_action" | "player_sound" | "unknown_player_sound";
+export interface SoundEmissionFact extends Clock {
+  eventId: string;
+  roundNumber: number;
+  emitterPlayerId?: string;
+  emitterTeamId?: string;
+  position?: Vec3;
+  soundType: SoundType;
+  engineRadius?: number;
+  durationMs?: number;
+  source: "footstep_event" | "player_sound_event" | "weapon_fire_event" | "weapon_reload_event" | "item_drop_event" | "projectile_event" | "grenade_event" | "bomb_event";
+  sourceEventIds: string[];
+  radiusSource: "engine_event" | "provisional_config" | "unavailable";
+  timingPrecision: "event_tick" | "frame_sampled" | "correlated_event";
 }
 
 export interface EliminationEvent extends Clock {
@@ -163,6 +182,11 @@ export interface RoundData {
   states: PlayerState[];
   events: RoundEvent[];
   engineSpottedTransitions: EngineSpottedTransition[];
+  soundEmissions?: SoundEmissionFact[];
+  soundDiagnostics?: {
+    footstepCount: number; playerSoundCount: number; samePlayerSameTickCount: number; samePlayerWithinOneTickCount: number;
+    samePlayerWithinTwoTicksCount: number; unmatchedFootstepCount: number; unmatchedPlayerSoundCount: number; correlationWindowTicks: number; notes: string[];
+  };
 }
 
 export interface ParseQuality {
@@ -189,6 +213,7 @@ export interface ParseQuality {
   engineSpottedReadFailureCount: number;
   eyePositionStateCount: number;
   eyePositionUnavailableCount: number;
+  soundEmissionCount?: number;
   anomalies: string[];
 }
 

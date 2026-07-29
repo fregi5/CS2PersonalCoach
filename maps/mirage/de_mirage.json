@@ -1,0 +1,13 @@
+{
+  "mapId": "de_mirage",
+  "posX": -3230,
+  "posY": 1713,
+  "scale": 5,
+  "rotate": 0,
+  "zoom": 1,
+  "radarWidth": 1024,
+  "radarHeight": 1024,
+  "lowerLevelMaxUnits": null,
+  "source": "valve-overview-via-demoinfocs-metadata",
+  "attribution": "Valve overview values exposed by github.com/markus-wa/demoinfocs-golang metadata (de_mirage: -3230, 1713, scale 5); verify against the installed CS2 VPK when map assets update"
+}

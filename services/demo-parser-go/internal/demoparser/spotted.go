@@ -16,10 +16,12 @@ type spottedEdgeKey struct {
 type spottedEndpoint struct {
 	ID              string
 	Team            string
+	TeamID          string
 	EntityID        int
 	Connected       bool
 	Alive           bool
 	EntityAvailable bool
+	Position        *model.Vec3
 }
 
 type spottedEdgeState struct {
@@ -60,12 +62,16 @@ func (t *spottedTracker) observe(at model.Clock, observer, target spottedEndpoin
 	}
 	if spotted && !active {
 		t.transitions = append(t.transitions, model.EngineSpottedTransition{
-			Clock: at, ObserverID: observer.ID, TargetID: target.ID, Spotted: true, Source: "engineSpotted",
+			Clock: at, ObserverID: observer.ID, TargetID: target.ID,
+			ObserverTeamID: observer.TeamID, TargetTeamID: target.TeamID, TargetPosition: target.Position,
+			Spotted: true, Source: "engineSpotted",
 		})
 		t.active[key] = spottedEdgeState{ObserverEntityID: observer.EntityID, TargetEntityID: target.EntityID}
 	} else if !spotted && active {
 		t.transitions = append(t.transitions, model.EngineSpottedTransition{
-			Clock: at, ObserverID: observer.ID, TargetID: target.ID, Spotted: false, Source: "engineSpotted",
+			Clock: at, ObserverID: observer.ID, TargetID: target.ID,
+			ObserverTeamID: observer.TeamID, TargetTeamID: target.TeamID, TargetPosition: target.Position,
+			Spotted: false, Source: "engineSpotted",
 		})
 		delete(t.active, key)
 	}
@@ -174,12 +180,15 @@ func (c *collector) scanEngineSpotted(players []*common.Player, at model.Clock) 
 		playingSide := isPlayingSide(player.Team)
 		entityAvailable := player.Entity != nil && player.EntityID > 0 && player.EntityID <= 64 && player.PlayerPawnEntity() != nil
 		alive := false
+		var position *model.Vec3
 		if entityAvailable {
 			alive = player.IsAlive()
+			value := vec3(player.Position())
+			position = &value
 		}
 		endpoint := spottedEndpoint{
-			ID: id, Team: sideName(player.Team), EntityID: player.EntityID, Connected: player.IsConnected,
-			Alive: alive, EntityAvailable: entityAvailable,
+			ID: id, Team: sideName(player.Team), TeamID: playerTeamID(player), EntityID: player.EntityID, Connected: player.IsConnected,
+			Alive: alive, EntityAvailable: entityAvailable, Position: position,
 		}
 		endpoints[id] = endpoint
 		if id != "" && playingSide && player.IsConnected && alive && entityAvailable {

@@ -16,6 +16,8 @@ export interface ReplayManifestRound {
   endReason?: number;
   rawPerceptionFile?: string;
   engineSpottedTransitionCount?: number;
+  auditoryFile?: string;
+  auditoryEvidenceCount?: number;
 }
 
 export interface ReplayManifest {
@@ -136,6 +138,9 @@ export interface RawEngineSpottedTransition {
   targetSlot?: number;
   observerId?: string;
   targetId?: string;
+  observerTeamId?: string;
+  targetTeamId?: string;
+  targetWorld?: Vec3;
   spotted: boolean;
   source: "engineSpotted";
   synthetic?: boolean;
@@ -155,3 +160,9 @@ export interface RawPerceptionRound {
 
 export interface PerceptionRound { roundNumber: number; observers: unknown[] }
 export interface PerceptionDataSource { loadPerceptionRound(roundNumber: number): Promise<PerceptionRound> }
+export interface AuditoryReplayRound {
+  roundNumber: number;
+  modelVersion: "auditory-information-v0";
+  evidence: Array<Record<string, unknown>>;
+  limitations: string[];
+}

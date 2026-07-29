@@ -16,3 +16,27 @@ button { border: 1px solid #334155; background: #172131; border-radius: 7px; pad
 .event-filters button { padding: 4px 6px; font-size: .72rem; }
 .event-filters button.selected { border-color: white; box-shadow: 0 0 0 1px #5ba7ff; }
 .list-limit { color: #f5d89d; font-size: .78rem; }
+.debug-toggle.active { border-color: #22d3ee; color: #67e8f9; box-shadow: 0 0 0 1px rgba(34, 211, 238, .35); }
+.tactical-area-debug { border-color: #256d7c; }
+.tactical-area-debug h2 { color: #67e8f9; }
+.tactical-area-debug small { display: block; color: #8290a3; }
+.tactical-area-debug.unmatched { border-color: #eab308; background: #2a230d; }
+.tactical-area-debug.unmatched h2, .tactical-area-debug.unmatched dd { color: #fde047; }
+.tactical-area-debug.ambiguous { border-color: #f97316; background: #2d1a10; }
+.tactical-area-debug.ambiguous h2 { color: #fb923c; }
+.tactical-area-probe { border-color: #f43f5e; }
+.tactical-area-probe input { width: 8rem; background: #090f18; border: 1px solid #334155; border-radius: 5px; padding: 5px; }
+.probe-copy { display: grid; gap: .55rem; margin-top: .75rem; }
+.probe-copy label { display: grid; gap: .3rem; color: #9fb0c3; font-size: .8rem; }
+.probe-copy textarea { min-height: 2.6rem; resize: vertical; color: #e5edf7; background: #090f18; border: 1px solid #334155; border-radius: 5px; padding: 6px; font: 12px/1.35 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.probe-copy button { justify-self: start; }
+.mode-switch button.selected { border-color: #5ba7ff; color: #9ac7ff; }
+.information-debug { border-color: #7c3aed; }
+.information-debug h2 { color: #d8b4fe; }
+.information-limits { color: #f5d89d; font-size: .8rem; line-height: 1.4; }
+.information-toggles { display: grid; gap: .3rem; margin-bottom: .75rem; font-size: .8rem; }
+.information-toggles label { display: flex; gap: .4rem; align-items: center; }
+.world-truth-toggle { color: #f0abfc; font-weight: 700; }
+.known-enemies { display: grid; gap: .4rem; margin-top: .6rem; }
+.known-enemies article { display: grid; gap: .15rem; padding: .5rem; border: 1px solid #3b2b55; border-radius: 6px; background: #151020; font-size: .75rem; }
+.known-enemies article small { color: #a78bfa; overflow-wrap: anywhere; }
