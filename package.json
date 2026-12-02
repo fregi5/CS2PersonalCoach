@@ -6,7 +6,8 @@
   "scripts": {
     "agent:demo": "python -m agent_python.demo",
     "agent:demo:legacy": "node --experimental-strip-types src/agent/demo.ts",
-    "test:agent": "python -m unittest agent_python.test_runtime agent_python.test_deepseek agent_python.test_verification -v",
+    "test:agent": "python -m unittest agent_python.test_runtime agent_python.test_deepseek agent_python.test_verification agent_python.test_artifacts -v",
+    "agent:eval:local": "python -m agent_python.evaluate_local",
     "agent:run": "python -m agent_python.cli",
     "dev": "vite --config vite.config.ts",
     "test": "npm run test:node && npm run test:web",

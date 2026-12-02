@@ -6,6 +6,7 @@ from pathlib import Path
 from .bridge import NodeTools
 from .deepseek import DeepSeekModel
 from .runtime import run_agent
+from .artifacts import save_run
 
 
 def main():
@@ -16,6 +17,7 @@ def main():
     parser.add_argument("--timeout", type=float, default=60)
     parser.add_argument("--max-model-calls", type=int, default=8)
     parser.add_argument("--max-tool-calls", type=int, default=12)
+    parser.add_argument("--output-dir", type=Path, default=Path("output/agent-runs"))
     args = parser.parse_args()
     try:
         if not args.match.is_file():
@@ -31,6 +33,13 @@ def main():
     result["provider"] = {"name": "deepseek", "model": model.model, "calls": model.calls}
     if model.last_error:
         result["error"] = model.last_error
+    try:
+        artifact = save_run(result, args.output_dir, metadata={"matchPath": str(args.match.resolve()), "question": args.question})
+        print(f"Run saved: {artifact}", file=sys.stderr)
+    except (OSError, ValueError):
+        print("Could not save run artifact; result remains available on stdout.", file=sys.stderr)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 2
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0 if result["stopReason"] == "completed" and result.get("verification", {}).get("status") != "failed" else 1
 

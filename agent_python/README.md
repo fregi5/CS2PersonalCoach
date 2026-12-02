@@ -1,5 +1,18 @@
 # Python Agent 核心
 
+## 运行自动存档与离线批量检查
+
+agent:run 现在默认将结果保存到 output/agent-runs/，包含调用轨迹、Provider usage、验证结果和问题/本地数据路径。每个文件使用 UTC 时间与随机 ID，不覆盖历史运行；--output-dir 可改目录。文件包含比赛片段，默认 output 被 Git 忽略。存档失败时仍输出结果，退出码为 2。
+
+```powershell
+npm run agent:eval:local -- --match json/9214543212454230284_0.canonical-v1.json
+npm run agent:eval:local -- --match json/9214543212454230284_0.canonical-v1.json --rounds 1 7 12
+```
+
+离线检查逐回合核对首杀 Tick、死亡窗口事件、分页合并、稳定 ID 与相对时间，报告写入 output/agent-evaluations/。它不调用模型、不产生 API 费用，也不评估战术质量或证明解析器数据真实正确。无死亡分支仅在输入实际存在无死亡回合时覆盖。
+
+2026-12-02 开发前 GitHub 存档点：049a92f（main）；后续自动存档/评估功能位于 codex/evaluation-and-run-artifacts 分支。
+
 在仓库根目录运行。需要 Python 3.10+ 与 Node（遵守根 package.json 的版本要求），Python 侧仅用标准库，无需 pip 安装。当前验证环境为 Python 3.14.2。
 
 ```powershell
