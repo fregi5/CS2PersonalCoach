@@ -52,16 +52,22 @@ export interface PlayerState extends Clock {
 }
 
 export interface EngineSpottedTransition extends Clock {
-  observerId: string;
-  targetId: string;
-  observerTeamId?: string;
-  targetTeamId?: string;
-  targetPosition?: Vec3;
-  spotted: boolean;
-  source: "engineSpotted";
-  synthetic?: boolean;
-  reason?: "roundEnd" | "observerDeath" | "targetDeath" | "disconnect" | "entityUnavailable" | "teamChanged" | "demoEnd";
+  eventId: string;
+  roundNumber: number;
+  spottedPlayerId: string;
+  previousSpotterIds: string[];
+  currentSpotterIds: string[];
+  addedSpotterIds: string[];
+  removedSpotterIds: string[];
+  rawCallbackCount: number;
+  source: "player_spotters_changed";
+  evidenceKind: "engine_spotted_radar";
+  /** Fidelity to the engine relationship fact, not visual confidence. */
+  confidence: 1;
+  unavailableContext: Array<"field_of_view" | "map_geometry_line_of_sight" | "smoke_occlusion" | "flash_influence" | "player_attention" | "team_communication">;
+  playerSnapshots?: EngineSpottedPlayerSnapshot[];
 }
+export interface EngineSpottedPlayerSnapshot { playerId:string;position:Vec3;eyePosition?:Vec3;yaw:number;pitch:number;alive:boolean;crouching:boolean }
 
 export type SoundType = "footstep" | "weapon_fire" | "weapon_reload" | "item_drop" | "grenade_throw" | "grenade_bounce" | "grenade_detonation" | "bomb_action" | "player_sound" | "unknown_player_sound";
 export interface SoundEmissionFact extends Clock {
@@ -211,6 +217,17 @@ export interface ParseQuality {
   engineSpottedTransitionCount: number;
   engineSpottedSyntheticCount: number;
   engineSpottedReadFailureCount: number;
+  engineSpottedUnchangedCallbackCount?: number;
+  engineSpottedSameTickDuplicateCount?: number;
+  engineSpottedSameTickGroupCount?: number;
+  engineSpottedMaxCallbacksInSingleGroup?: number;
+  engineSpottedMultipleSpotterTransitionCount?: number;
+  engineSpottedEmptyCurrentSetTransitionCount?: number;
+  engineSpottedSameTeamSpotterCount?: number;
+  engineSpottedMissingStablePlayerIdCount?: number;
+  engineSpottedTickRegressionCount?: number;
+  engineSpottedPendingGroupsFlushedAtRoundEnd?: number;
+  engineSpottedPendingGroupsFlushedAtEof?: number;
   eyePositionStateCount: number;
   eyePositionUnavailableCount: number;
   soundEmissionCount?: number;
@@ -231,9 +248,17 @@ export interface MatchData {
   parseQuality: ParseQuality;
   capabilities: {
     engineSpotted: {
-      status: "available" | "partial" | "unavailable";
-      precision: "per-frame";
-      source: "demoinfocs:IsSpottedBy";
+      playerSpottersChangedObserved?: boolean;
+      transitionsAvailable?: boolean;
+      multiSpotterObserved?: boolean;
+      emptySetTransitionsObserved?: boolean;
+      rawCallbackCount?: number;
+      transitionCount?: number;
+      source: "player_spotters_changed" | "unavailable" | "demoinfocs:IsSpottedBy";
+      semantics?: "engine_spotted_radar";
+      /** Legacy canonical/1.0 declaration; accepted for safe migration. */
+      status?: "available" | "partial" | "unavailable";
+      precision?: "per-frame";
     };
   };
 }

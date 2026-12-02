@@ -24,7 +24,7 @@ export function buildInformationEvidence(input: InformationEvidenceInput): Infor
   const teamBySlot = new Map(input.round.participants?.map(participant => [participant.slot, participant.teamId]) ?? []);
   const output: InformationEvidence[] = [];
   input.perception.spottedTransitions.forEach((transition, index) => {
-    if (!transition.spotted || transition.synthetic) return;
+    if (transition.synthetic) return;
     const observer = transition.observerSlot === undefined ? undefined : bySlot.get(transition.observerSlot);
     const target = transition.targetSlot === undefined ? undefined : bySlot.get(transition.targetSlot);
     const observerId = observer?.id ?? transition.observerId, targetId = target?.id ?? transition.targetId;
@@ -35,9 +35,9 @@ export function buildInformationEvidence(input: InformationEvidenceInput): Infor
       evidenceId: `info-r${input.round.roundNumber}-t${transition.tick}-${stablePart(observerId)}-${stablePart(targetId)}-spotted`,
       tick: transition.tick, roundNumber: input.round.roundNumber, informedTeamId, informedPlayerId: observerId, enemyPlayerId: targetId,
       ...(position ? { position, areaId: input.resolveArea?.(position) } : {}),
-      source: "spotted", scope: "directly_observed", confidence: position ? 0.9 : 0.75,
+      source: "engine_spotted_radar", scope: "directly_observed", confidence: position ? 0.9 : 0.75, active: transition.spotted,
       sourceEventIds: [`raw-spotted-r${input.round.roundNumber}-i${index}`],
-      unavailableContext: ["engineSpotted is not FOV or line-of-sight", ...(position ? ["target position is sampled at or before the spotted transition"] : ["target position unavailable"])],
+      unavailableContext: ["engineSpotted is not FOV or line-of-sight", ...(position ? ["target position is sampled at or before the spotted transition", ...(input.resolveArea && !input.resolveArea(position) ? ["last known position did not resolve to a tactical polygon"] : [])] : ["target position unavailable"])],
     });
   });
   input.round.events.forEach((event, index) => {

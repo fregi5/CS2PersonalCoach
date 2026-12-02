@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { analyzeFirstDeathTradeability } from "../src/analysis/tradeability.ts";
+import { analyzeFirstDeathTradeability, assessFirstDeathDistance } from "../src/analysis/tradeability.ts";
 import type { RoundData } from "../src/domain/model.ts";
 
 function roundWithTeammateAt(x: number): RoundData {
@@ -57,4 +57,46 @@ test("does not report a first death inside trade range", () => {
   const findings = analyzeFirstDeathTradeability(roundWithTeammateAt(600));
 
   assert.deepEqual(findings, []);
+});
+
+test("distance assessment distinguishes threshold boundary and keeps sampled evidence", () => {
+  for (const [x, expected] of [[900, "within_distance_threshold"], [901, "outside_distance_threshold"]] as const) {
+    const result = assessFirstDeathDistance(roundWithTeammateAt(x));
+    assert.equal(result.assessment, expected);
+    assert.equal(result.teammates[0].distanceXY, x);
+    assert.equal(result.teammates[0].stateAgeTicks, 0);
+    assert.equal(result.shootingOpportunity, "unknown");
+  }
+});
+
+test("missing, stale, future and invalid samples never become a clean negative assessment", () => {
+  for (const mode of ["missing", "stale", "future", "invalid"] as const) {
+    const round = roundWithTeammateAt(1200);
+    if (mode === "missing") round.states.pop();
+    if (mode === "stale") round.states[1].tick = 600;
+    if (mode === "future") round.states[1].demoFrame = 641;
+    if (mode === "invalid") round.states[1].position.x = NaN;
+    const result = assessFirstDeathDistance(round);
+    assert.equal(result.assessment, "insufficient_data");
+    assert.ok(result.missingDistanceEvidence.length);
+    assert.equal(result.teammates[0].distanceXY, undefined);
+  }
+});
+
+test("no event, unknown roster and no alive teammate remain distinct", () => {
+  const round = roundWithTeammateAt(600);
+  round.states[1].alive = false;
+  assert.ok(assessFirstDeathDistance(round).missingDistanceEvidence.includes("no_alive_teammate_observed_in_samples"));
+  round.players = [];
+  assert.ok(assessFirstDeathDistance(round).missingDistanceEvidence.includes("victim_team_unavailable"));
+  round.events = [];
+  assert.equal(assessFirstDeathDistance(round).assessment, "no_death_recorded");
+});
+
+test("an observed nearby teammate does not hide another missing teammate", () => {
+  const round = roundWithTeammateAt(600);
+  round.players.push({ id: "missing", name: "Missing", teamId: "t" });
+  const result = assessFirstDeathDistance(round);
+  assert.equal(result.assessment, "insufficient_data");
+  assert.equal(result.teammates[0].distanceXY, 600);
 });

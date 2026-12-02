@@ -130,8 +130,8 @@ func TestJSONSerializationContract(t *testing.T) {
 				CorrelationStatus: "linked",
 			}},
 			EngineSpottedTransitions: []model.EngineSpottedTransition{{
-				Clock: model.Clock{Tick: 26, DemoFrame: 21, DemoTimeMS: 260}, ObserverID: "observer",
-				TargetID: "victim", Spotted: true, Source: "engineSpotted",
+				Clock: model.Clock{Tick: 26, DemoFrame: 21, DemoTimeMS: 260}, EventID: "engine-spotted:match:r001:t26:pvictim", RoundNumber: 1,
+				SpottedPlayerID: "victim", PreviousSpotterIDs: []string{}, CurrentSpotterIDs: []string{"observer"}, AddedSpotterIDs: []string{"observer"}, RemovedSpotterIDs: []string{}, RawCallbackCount: 1, Source: "player_spotters_changed", EvidenceKind: "engine_spotted_radar", Confidence: 1, UnavailableContext: engineSpottedUnavailableContext,
 			}},
 		}},
 		ParseQuality: model.ParseQuality{
@@ -141,8 +141,8 @@ func TestJSONSerializationContract(t *testing.T) {
 			DuplicateRoundNumbers: []int{},
 			Anomalies:             []string{},
 		},
-		Capabilities: model.MatchCapabilities{EngineSpotted: model.Capability{
-			Status: "available", Precision: "per-frame", Source: "demoinfocs:IsSpottedBy",
+		Capabilities: model.MatchCapabilities{EngineSpotted: model.EngineSpottedCapability{
+			PlayerSpottersChangedObserved: true, TransitionsAvailable: true, RawCallbackCount: 1, TransitionCount: 1, Source: "player_spotters_changed", Semantics: "engine_spotted_radar",
 		}},
 	}
 
@@ -162,9 +162,9 @@ func TestJSONSerializationContract(t *testing.T) {
 		`"demoTimeMs":250`,
 		`"projectileId":"grenade:r01:e42:t20"`,
 		`"eyePosition":{"x":1,"y":2,"z":67}`,
-		`"observerId":"observer"`,
-		`"source":"engineSpotted"`,
-		`"precision":"per-frame"`,
+		`"spottedPlayerId":"victim"`,
+		`"source":"player_spotters_changed"`,
+		`"semantics":"engine_spotted_radar"`,
 		`"parseQuality"`,
 	} {
 		if !strings.Contains(string(data), field) {

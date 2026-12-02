@@ -128,21 +128,43 @@
           "tick": 3199,
           "demoFrame": 3099,
           "demoTimeMs": 49984,
-          "observerId": "76561198000000002",
-          "targetId": "76561198000000001",
-          "spotted": true,
-          "source": "engineSpotted"
+          "eventId": "engine-spotted:aaaaaaaa:r001:t3199:p76561198000000001",
+          "roundNumber": 1,
+          "spottedPlayerId": "76561198000000001",
+          "previousSpotterIds": [],
+          "currentSpotterIds": ["76561198000000002"],
+          "addedSpotterIds": ["76561198000000002"],
+          "removedSpotterIds": [],
+          "rawCallbackCount": 1,
+          "source": "player_spotters_changed",
+          "evidenceKind": "engine_spotted_radar",
+          "confidence": 1,
+          "unavailableContext": ["field_of_view", "map_geometry_line_of_sight", "smoke_occlusion", "flash_influence", "player_attention", "team_communication"],
+          "playerSnapshots": [
+            { "playerId": "76561198000000001", "position": { "x": 120, "y": 205, "z": 10 }, "eyePosition": { "x": 120, "y": 205, "z": 74 }, "yaw": 10, "pitch": -2, "alive": true, "crouching": false },
+            { "playerId": "76561198000000002", "position": { "x": 300, "y": 200, "z": 10 }, "eyePosition": { "x": 300, "y": 200, "z": 74 }, "yaw": 180, "pitch": 1, "alive": true, "crouching": true }
+          ]
         },
         {
           "tick": 3220,
           "demoFrame": 3120,
           "demoTimeMs": 50312,
-          "observerId": "76561198000000002",
-          "targetId": "76561198000000001",
-          "spotted": false,
-          "source": "engineSpotted",
-          "synthetic": true,
-          "reason": "targetDeath"
+          "eventId": "engine-spotted:aaaaaaaa:r001:t3220:p76561198000000001",
+          "roundNumber": 1,
+          "spottedPlayerId": "76561198000000001",
+          "previousSpotterIds": ["76561198000000002"],
+          "currentSpotterIds": [],
+          "addedSpotterIds": [],
+          "removedSpotterIds": ["76561198000000002"],
+          "rawCallbackCount": 1,
+          "source": "player_spotters_changed",
+          "evidenceKind": "engine_spotted_radar",
+          "confidence": 1,
+          "unavailableContext": ["field_of_view", "map_geometry_line_of_sight", "smoke_occlusion", "flash_influence", "player_attention", "team_communication"],
+          "playerSnapshots": [
+            { "playerId": "76561198000000001", "position": { "x": 125, "y": 205, "z": 10 }, "eyePosition": { "x": 125, "y": 205, "z": 74 }, "yaw": 10, "pitch": -2, "alive": true, "crouching": false },
+            { "playerId": "76561198000000002", "position": { "x": 305, "y": 200, "z": 10 }, "eyePosition": { "x": 305, "y": 200, "z": 58 }, "yaw": 180, "pitch": 1, "alive": true, "crouching": true }
+          ]
         }
       ],
       "soundEmissions": [
@@ -197,8 +219,10 @@
     "supplementalFireEventCount": 0,
     "deduplicatedFireEventCount": 0,
     "engineSpottedTransitionCount": 2,
-    "engineSpottedSyntheticCount": 1,
+    "engineSpottedSyntheticCount": 0,
     "engineSpottedReadFailureCount": 0,
+    "engineSpottedUnchangedCallbackCount": 0,
+    "engineSpottedSameTickDuplicateCount": 0,
     "eyePositionStateCount": 1,
     "eyePositionUnavailableCount": 0,
     "soundEmissionCount": 1,
@@ -206,9 +230,14 @@
   },
   "capabilities": {
     "engineSpotted": {
-      "status": "available",
-      "precision": "per-frame",
-      "source": "demoinfocs:IsSpottedBy"
+      "playerSpottersChangedObserved": true,
+      "transitionsAvailable": true,
+      "multiSpotterObserved": false,
+      "emptySetTransitionsObserved": true,
+      "rawCallbackCount": 2,
+      "transitionCount": 2,
+      "source": "player_spotters_changed",
+      "semantics": "engine_spotted_radar"
     }
   }
 }

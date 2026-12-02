@@ -88,22 +88,18 @@ The CLI defaults the output path to the input filename with a `.json` extension.
 
 ## Raw engine spotted transitions
 
-For every `FrameDone`, the parser evaluates enemy observer/target pairs with
-`target.IsSpottedBy(observer)`. This reads Source 2
-`m_bSpottedByMask.0000/.0001`. It is an engine/radar spotted bit, not line of
-sight, field of view, smoke occlusion, perceivability, or an inference.
-demoinfocs also warns that multiple spotters may not behave as expected.
+The production parser listens for `events.PlayerSpottersChanged` and reads the
+target's complete current spotter set with `target.IsSpottedBy(observer)`. It
+groups callbacks by round/tick/target and compares only the final set in a tick
+with the previous committed tick. Identical sets do not create transitions;
+multiple spotters and empty final sets remain explicit. RoundStart resets state
+without synthetic removals, while RoundEnd and EOF flush pending groups.
 
-Only changes are serialized as `engineSpottedTransitions`. The per-frame scan
-is independent of `-sample-ms`; player states and positions remain sampled at
-the configured interval. False values read from the engine are raw facts.
-Lifecycle cleanup emits `synthetic: true` plus a reason such as `roundEnd`,
-`observerDeath`, `targetDeath`, `disconnect`, or `entityUnavailable`.
-
-`match.capabilities.engineSpotted` reports `available`, `partial`, or
-`unavailable`, with `precision: per-frame` and source
-`demoinfocs:IsSpottedBy`. Missing network properties or unusual Demo types may
-reduce reliability.
+Canonical `engineSpottedTransitions` contain sorted previous/current/added/
+removed sets, raw callback count, deterministic event ID, source
+`player_spotters_changed`, and semantics `engine_spotted_radar`. Raw callbacks
+stay in eventdiagnostic reports rather than inflating canonical or browser JSON.
+The capability distinguishes callback observation from transition availability.
 
 Player `position` remains the pawn/feet position. Sampled states additionally
 contain optional `eyePosition` when `Player.PositionEyes()` confirms that CS2
@@ -160,6 +156,45 @@ observed through this extra handler, although the library's internally attached
 A client radar marker, a rendered enemy model, and a raw spotted-mask bit are
 distinct observations. The diagnostic never names the mask LOS or actual
 vision.
+
+## Batch event-capability diagnostic
+
+`cmd/eventdiagnostic` is independent from canonical parsing. It measures real
+`Footstep`, `PlayerSound`, and `PlayerSpottersChanged` callbacks across one or
+many demos and writes one machine-readable JSON report. A failed or corrupt
+demo is recorded and does not stop the remaining batch. Default reports contain
+only relative filenames and omit player names; use `-include-debug-names` only
+for a private local report.
+
+Single file:
+
+```powershell
+go run ./cmd/eventdiagnostic `
+  -input E:\demos\match.dem `
+  -output E:\reports\match-events.json `
+  -source-label official_matchmaking `
+  -max-samples 100 `
+  -pretty
+```
+
+Recursive directory batch:
+
+```powershell
+go run ./cmd/eventdiagnostic `
+  -input E:\demos\pro `
+  -output E:\reports\pro-events.json `
+  -recursive `
+  -source-label pro_match `
+  -max-samples 100 `
+  -pretty
+```
+
+Run different known sources separately. The tool accepts `pro_match`,
+`official_matchmaking`, `faceit`, `public_matchmaking`, `local_pov`, and
+`unknown`; it never infers provenance from filenames. Spotter results describe
+only engine spotted/radar relationships, not LOS, FOV, visibility, or
+perceivability. Footstep/PlayerSound matching is diagnostic correlation within
+the same player and round, not causation or production sound association.
 
 `-diagnose-fields` is a separate cross-parser export for optional pawn
 properties. It safely probes `m_bSpotted`, both `m_bSpottedByMask` segments,

@@ -49,19 +49,36 @@ type PlayerState struct {
 	Weapon         *WeaponState `json:"weapon,omitempty"`
 }
 
-// EngineSpottedTransition is a transition of Source 2's engine spotted bit.
-// It is not line-of-sight, field-of-view, or a perception inference.
+// EngineSpottedTransition is a same-tick-normalized transition of Source 2's
+// engine spotted/radar spotter set. Confidence describes fidelity to that
+// engine fact only; it is not visual-perception confidence.
 type EngineSpottedTransition struct {
 	Clock
-	ObserverID     string `json:"observerId"`
-	TargetID       string `json:"targetId"`
-	ObserverTeamID string `json:"observerTeamId,omitempty"`
-	TargetTeamID   string `json:"targetTeamId,omitempty"`
-	TargetPosition *Vec3  `json:"targetPosition,omitempty"`
-	Spotted        bool   `json:"spotted"`
-	Source         string `json:"source"`
-	Synthetic      bool   `json:"synthetic,omitempty"`
-	Reason         string `json:"reason,omitempty"`
+	EventID            string                        `json:"eventId"`
+	RoundNumber        int                           `json:"roundNumber"`
+	SpottedPlayerID    string                        `json:"spottedPlayerId"`
+	PreviousSpotterIDs []string                      `json:"previousSpotterIds"`
+	CurrentSpotterIDs  []string                      `json:"currentSpotterIds"`
+	AddedSpotterIDs    []string                      `json:"addedSpotterIds"`
+	RemovedSpotterIDs  []string                      `json:"removedSpotterIds"`
+	RawCallbackCount   int                           `json:"rawCallbackCount"`
+	Source             string                        `json:"source"`
+	EvidenceKind       string                        `json:"evidenceKind"`
+	Confidence         int                           `json:"confidence"`
+	UnavailableContext []string                      `json:"unavailableContext"`
+	PlayerSnapshots    []EngineSpottedPlayerSnapshot `json:"playerSnapshots,omitempty"`
+}
+
+// EngineSpottedPlayerSnapshot captures player geometry at the transition's
+// exact parser clock; it does not change the 200 ms PlayerState sampling rate.
+type EngineSpottedPlayerSnapshot struct {
+	PlayerID    string  `json:"playerId"`
+	Position    Vec3    `json:"position"`
+	EyePosition *Vec3   `json:"eyePosition,omitempty"`
+	Yaw         float32 `json:"yaw"`
+	Pitch       float32 `json:"pitch"`
+	Alive       bool    `json:"alive"`
+	Crouching   bool    `json:"crouching"`
 }
 
 type SoundEmissionFact struct {
@@ -187,42 +204,58 @@ type RoundData struct {
 	SoundDiagnostics         SoundCorrelationDiagnostics `json:"soundDiagnostics"`
 }
 
-type Capability struct {
-	Status    string `json:"status"`
-	Precision string `json:"precision"`
-	Source    string `json:"source"`
+type EngineSpottedCapability struct {
+	PlayerSpottersChangedObserved bool   `json:"playerSpottersChangedObserved"`
+	TransitionsAvailable          bool   `json:"transitionsAvailable"`
+	MultiSpotterObserved          bool   `json:"multiSpotterObserved"`
+	EmptySetTransitionsObserved   bool   `json:"emptySetTransitionsObserved"`
+	RawCallbackCount              int    `json:"rawCallbackCount"`
+	TransitionCount               int    `json:"transitionCount"`
+	Source                        string `json:"source"`
+	Semantics                     string `json:"semantics"`
 }
 
 type MatchCapabilities struct {
-	EngineSpotted Capability `json:"engineSpotted"`
+	EngineSpotted EngineSpottedCapability `json:"engineSpotted"`
 }
 
 type ParseQuality struct {
-	ParsedRoundCount              int      `json:"parsedRoundCount"`
-	CompleteRoundCount            int      `json:"completeRoundCount"`
-	IncompleteRoundCount          int      `json:"incompleteRoundCount"`
-	OfficialRoundCount            int      `json:"officialRoundCount"`
-	ResultOnlyRoundCount          int      `json:"resultOnlyRoundCount"`
-	PartialRoundCount             int      `json:"partialRoundCount"`
-	WarmupRoundCountIgnored       int      `json:"warmupRoundCountIgnored"`
-	DuplicateRoundNumbers         []int    `json:"duplicateRoundNumbers"`
-	OutOfRangeEventCount          int      `json:"outOfRangeEventCount"`
-	ParserWarningCount            int      `json:"parserWarningCount"`
-	FinalTotalRoundsPlayed        int      `json:"finalTotalRoundsPlayed"`
-	RoundEndCount                 int      `json:"roundEndCount"`
-	RoundEndOfficialCount         int      `json:"roundEndOfficialCount"`
-	LinkedProjectileEventCount    int      `json:"linkedProjectileEventCount"`
-	UnlinkedProjectileEventCount  int      `json:"unlinkedProjectileEventCount"`
-	InfernoEntityEventCount       int      `json:"infernoEntityEventCount"`
-	SupplementalFireEventCount    int      `json:"supplementalFireEventCount"`
-	DeduplicatedFireEventCount    int      `json:"deduplicatedFireEventCount"`
-	EngineSpottedTransitionCount  int      `json:"engineSpottedTransitionCount"`
-	EngineSpottedSyntheticCount   int      `json:"engineSpottedSyntheticCount"`
-	EngineSpottedReadFailureCount int      `json:"engineSpottedReadFailureCount"`
-	EyePositionStateCount         int      `json:"eyePositionStateCount"`
-	EyePositionUnavailableCount   int      `json:"eyePositionUnavailableCount"`
-	SoundEmissionCount            int      `json:"soundEmissionCount"`
-	Anomalies                     []string `json:"anomalies"`
+	ParsedRoundCount                            int      `json:"parsedRoundCount"`
+	CompleteRoundCount                          int      `json:"completeRoundCount"`
+	IncompleteRoundCount                        int      `json:"incompleteRoundCount"`
+	OfficialRoundCount                          int      `json:"officialRoundCount"`
+	ResultOnlyRoundCount                        int      `json:"resultOnlyRoundCount"`
+	PartialRoundCount                           int      `json:"partialRoundCount"`
+	WarmupRoundCountIgnored                     int      `json:"warmupRoundCountIgnored"`
+	DuplicateRoundNumbers                       []int    `json:"duplicateRoundNumbers"`
+	OutOfRangeEventCount                        int      `json:"outOfRangeEventCount"`
+	ParserWarningCount                          int      `json:"parserWarningCount"`
+	FinalTotalRoundsPlayed                      int      `json:"finalTotalRoundsPlayed"`
+	RoundEndCount                               int      `json:"roundEndCount"`
+	RoundEndOfficialCount                       int      `json:"roundEndOfficialCount"`
+	LinkedProjectileEventCount                  int      `json:"linkedProjectileEventCount"`
+	UnlinkedProjectileEventCount                int      `json:"unlinkedProjectileEventCount"`
+	InfernoEntityEventCount                     int      `json:"infernoEntityEventCount"`
+	SupplementalFireEventCount                  int      `json:"supplementalFireEventCount"`
+	DeduplicatedFireEventCount                  int      `json:"deduplicatedFireEventCount"`
+	EngineSpottedTransitionCount                int      `json:"engineSpottedTransitionCount"`
+	EngineSpottedSyntheticCount                 int      `json:"engineSpottedSyntheticCount"`
+	EngineSpottedReadFailureCount               int      `json:"engineSpottedReadFailureCount"`
+	EngineSpottedUnchangedCallbackCount         int      `json:"engineSpottedUnchangedCallbackCount"`
+	EngineSpottedSameTickDuplicateCount         int      `json:"engineSpottedSameTickDuplicateCount"`
+	EngineSpottedSameTickGroupCount             int      `json:"engineSpottedSameTickGroupCount"`
+	EngineSpottedMaxCallbacksInGroup            int      `json:"engineSpottedMaxCallbacksInSingleGroup"`
+	EngineSpottedMultipleSpotterTransitionCount int      `json:"engineSpottedMultipleSpotterTransitionCount"`
+	EngineSpottedEmptySetTransitionCount        int      `json:"engineSpottedEmptyCurrentSetTransitionCount"`
+	EngineSpottedSameTeamSpotterCount           int      `json:"engineSpottedSameTeamSpotterCount"`
+	EngineSpottedMissingStablePlayerIDCount     int      `json:"engineSpottedMissingStablePlayerIdCount"`
+	EngineSpottedTickRegressionCount            int      `json:"engineSpottedTickRegressionCount"`
+	EngineSpottedPendingFlushedRoundEnd         int      `json:"engineSpottedPendingGroupsFlushedAtRoundEnd"`
+	EngineSpottedPendingFlushedEOF              int      `json:"engineSpottedPendingGroupsFlushedAtEof"`
+	EyePositionStateCount                       int      `json:"eyePositionStateCount"`
+	EyePositionUnavailableCount                 int      `json:"eyePositionUnavailableCount"`
+	SoundEmissionCount                          int      `json:"soundEmissionCount"`
+	Anomalies                                   []string `json:"anomalies"`
 }
 
 type MatchData struct {

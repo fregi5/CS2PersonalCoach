@@ -3,6 +3,7 @@ node_modules/
 **/__pycache__/
 *.py[cod]
 tools/parser-comparison/.venv/
+/tools/.local/
 
 # Local environment and editor files
 .env
@@ -31,6 +32,17 @@ services/demo-parser-go/*.json
 # project radar assets live under /maps and must remain visible to Git.
 /maps_site/
 
+# User-supplied map geometry may be copyrighted or non-redistributable. Keep
+# raw imports and generated collision assets local until provenance is reviewed.
+/maps/*/collision-source/
+/maps/*/collision-generated/
+
 # Personal learning notes: maintained locally and intentionally not committed.
 /TECHNICAL_ROUTE.local.md
 /LEARNING_ROADMAP.local.md
+# Python agent local artifacts
+__pycache__/
+*.py[cod]
+.venv/
+.tmp-go-cache/
+.tmp-go-telemetry/

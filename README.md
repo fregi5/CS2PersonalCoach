@@ -79,8 +79,9 @@ is a future optimization for larger matches. The bundle does not infer FOV,
 LOS, smoke occlusion, communication, or last-known positions. Future knowledge
 state belongs in per-observer `perception/round-NNN.json` sidecars referencing
 the same stable player slots; multiple observers are not automatically treated
-as shared team knowledge. Canonical data now includes raw per-frame
-`engineSpotted` transitions from `IsSpottedBy`. Replay bundles preserve them in
+as shared team knowledge. Canonical data now includes same-tick-normalized
+engine spotted/radar set transitions from `PlayerSpottersChanged` plus
+`IsSpottedBy`. Replay bundles preserve compatible edge transitions in
 `raw-perception/round-NNN.json`; these raw bits are not LOS, FOV, visibility, or
 last-known-position inference.
 
@@ -224,6 +225,25 @@ constants. Z is retained for tactical-area lookup but is not used as acoustic
 distance. No wall, floor, portal, occlusion, HRTF, or teammate voice model is
 implemented.
 
+The unified information-state work is documented in
+`docs/player-information-system.md`. Engine-spotted open and close transitions
+now drive current-source state; after close, last-known position freezes.
+Unknown enemies never receive world-truth coordinates. Direct visual FOV,
+multi-body-point LOS/smoke interfaces, experimental flash classification, and
+single-sample exposure windows exist as deterministic TypeScript components.
+Mirage tactical polygons are not collision geometry, so real LOS and smoke
+evaluation remain unavailable and the experimental UI reports that capability
+gap explicitly.
+
+Static collision tooling is documented in `docs/map-collision.md`. It provides
+provenance-required offline OBJ and external-BIN glTF 2.0 importers, normalized
+collision JSON, deterministic AABB BVH, finite-segment triangle ray casts, and
+a verification CLI. A local Mirage `world_physics` export can now be imported
+for diagnostics, while production map-geometry capability remains unavailable
+until coordinate alignment and visual-obstruction groups are manually verified.
+Raw/generated map geometry stays out of Replay Bundles and Git until
+redistribution rights are reviewed.
+
 In the verified real demo, demoinfocs emitted 1,089 `Footstep` events but zero
 `PlayerSound` events. Consequently the parser could not recover engine sound
 radius or validate `Footstep`/`PlayerSound` timing correlation for that file.
@@ -240,18 +260,22 @@ npx tsx tools/export-auditory-diagnostic.ts \
 
 ### Raw engine-spotted facts
 
-The Go parser reads Source 2 `m_bSpottedByMask` through demoinfocs
-`target.IsSpottedBy(observer)` on every `FrameDone`. It emits only changes, so
-the scan is not constrained by the 200 ms player-position sample. Observed
-false values remain raw transitions. Edges closed by death, disconnect, entity
-replacement, round end, or demo end are explicitly marked `synthetic` with a
-reason and are never presented as an observed false bit.
+The Go parser listens for `PlayerSpottersChanged`, reads the current Source 2
+spotter set through `target.IsSpottedBy(observer)`, groups duplicate callbacks
+by round/tick/target, and commits only the final changed set in that tick.
+Unchanged callbacks remain diagnostic counts. Round boundaries reset state
+without inventing synthetic removed edges. This event timing is independent of
+the 200 ms player-position sample.
 
 `engineSpotted` means only that the engine spotted-mask bit was set for that
 observer/target ordering. demoinfocs explicitly documents that it is not LOS or
 FOV and may behave unexpectedly with multiple spotters. Demo type and Source 2
 network-property completeness can make the capability partial or unavailable.
-The parser reports this in `match.capabilities.engineSpotted`.
+The parser reports callback and transition availability separately in
+`match.capabilities.engineSpotted`. An unavailable capability is distinct from
+an available query whose current spotter set is empty. Full semantics and the
+old edge-field migration are documented in
+`docs/engine-spotted-normalization.md`.
 
 For timing investigations, the Go CLI provides a separate
 `-diagnose-spotted` mode. It compares raw property callbacks,

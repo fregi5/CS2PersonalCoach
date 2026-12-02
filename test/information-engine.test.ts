@@ -50,19 +50,18 @@ test("information evidence is stable, traceable, and retains parser clocks witho
   const first = buildInformationEvidence({ round: round(), perception: perception(), players, resolveArea });
   const second = buildInformationEvidence({ round: round(), perception: perception(), players, resolveArea });
   assert.deepEqual(first, second);
-  assert.equal(first[0]?.source, "spotted"); assert.equal(first[0]?.scope, "directly_observed");
+  assert.equal(first[0]?.source, "engine_spotted_radar"); assert.equal(first[0]?.scope, "directly_observed");
   assert.match(first[0]?.sourceEventIds[0] ?? "", /^raw-spotted-/);
   const state = buildPlayerInformationState({ tick: 49, round: round(), observerPlayerId: "observer", players, evidence: first, graph, tickRate: 64 });
   assert.equal(state.knownEnemies.length, 0);
 });
 
-test("direct knowledge and possible teammate sharing remain distinct", () => {
+test("direct engine spotted knowledge is not automatically shared with teammates", () => {
   const evidence = buildInformationEvidence({ round: round(), perception: perception(), players, resolveArea });
   const direct = buildPlayerInformationState({ tick: 100, round: round(), observerPlayerId: "observer", players, evidence, graph, tickRate: 64 });
   const shared = buildPlayerInformationState({ tick: 100, round: round(), observerPlayerId: "ally", players, evidence, graph, tickRate: 64 });
   assert.equal(direct.knownEnemies[0]?.scope, "directly_observed");
-  assert.equal(shared.knownEnemies[0]?.scope, "possibly_shared_with_team");
-  assert.ok(shared.knownEnemies[0]?.unavailableContext.some(value => value.includes("voice communication")));
+  assert.equal(shared.knownEnemies.length, 0);
   const team = buildTeamInformationState({ tick: 100, round: round(), teamId: "team-a", players, evidence, graph, tickRate: 64 });
   assert.equal(team.directlyKnownByAtLeastOnePlayer.length, 1);
   assert.ok(team.unavailableContext[0]?.includes("not an unconditional union"));
@@ -72,9 +71,9 @@ test("new evidence wins, age is correct, and observer switches do not retain dir
   const evidence = buildInformationEvidence({ round: round(), perception: perception(), players, resolveArea });
   const observer = buildPlayerInformationState({ tick: 180, round: round(), observerPlayerId: "observer", players, evidence, graph, tickRate: 64 });
   const ally = buildPlayerInformationState({ tick: 180, round: round(), observerPlayerId: "ally", players, evidence, graph, tickRate: 64 });
-  assert.equal(observer.knownEnemies[0]?.lastKnownTick, 150);
-  assert.equal(observer.knownEnemies[0]?.informationAgeTicks, 30);
-  assert.equal(observer.knownEnemies[0]?.scope, "possibly_shared_with_team");
+  assert.equal(observer.knownEnemies[0]?.lastKnownTick, 60);
+  assert.equal(observer.knownEnemies[0]?.informationAgeTicks, 120);
+  assert.equal(observer.knownEnemies[0]?.scope, "directly_observed");
   assert.equal(ally.knownEnemies[0]?.scope, "directly_observed");
 });
 
@@ -115,7 +114,7 @@ test("Player Information scene never uses enemy world truth and last-known posit
   const scene = new PlayerInformationSceneBuilder().build({ snapshot: engine.snapshot(), index: buildRoundIndex(replay), routeMode: "all", observerSlot: 0, friendlySlots: [0, 1], information });
   assert.deepEqual(scene.players.map(value => value.slot).sort(), [0, 1]);
   assert.ok(scene.routes.every(route => route.slot === 0 || route.slot === 1));
-  assert.equal(scene.informationMarkers?.[0]?.world?.x, 150);
+  assert.equal(scene.informationMarkers?.[0]?.world?.x, 100);
   assert.notEqual(scene.informationMarkers?.[0]?.world?.x, 900);
   assert.equal(scene.effects.length, 0); assert.equal(scene.highlights.length, 0);
 });

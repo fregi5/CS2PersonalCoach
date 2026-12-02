@@ -21,11 +21,14 @@ test("Go parser JSON matches the TypeScript match contract", async () => {
   assert.equal(parsed.rounds[0].states[0].position.x, 100);
   assert.equal(parsed.rounds[0].states[0].demoFrame, 3100);
   assert.equal(parsed.rounds[0].states[0].eyePosition?.z, 74);
-  assert.equal(parsed.capabilities.engineSpotted.status, "available");
-  assert.equal(parsed.capabilities.engineSpotted.precision, "per-frame");
+  assert.equal(parsed.capabilities.engineSpotted.playerSpottersChangedObserved, true);
+  assert.equal(parsed.capabilities.engineSpotted.semantics, "engine_spotted_radar");
   assert.equal(parsed.rounds[0].engineSpottedTransitions.length, 2);
-  assert.equal(parsed.rounds[0].engineSpottedTransitions[0].source, "engineSpotted");
-  assert.equal(parsed.rounds[0].engineSpottedTransitions[1].reason, "targetDeath");
+  assert.equal(parsed.rounds[0].engineSpottedTransitions[0].source, "player_spotters_changed");
+  assert.deepEqual(parsed.rounds[0].engineSpottedTransitions[0].addedSpotterIds, ["76561198000000002"]);
+  assert.equal(parsed.rounds[0].engineSpottedTransitions[0].playerSnapshots?.[0]?.eyePosition?.z, 74);
+  assert.equal(parsed.rounds[0].engineSpottedTransitions[0].playerSnapshots?.[1]?.crouching, true);
+  assert.deepEqual(parsed.rounds[0].engineSpottedTransitions[1].removedSpotterIds, ["76561198000000002"]);
   assert.equal(parsed.rounds[0].soundEmissions?.[0]?.soundType, "footstep");
   assert.equal(parsed.rounds[0].soundEmissions?.[0]?.engineRadius, 900);
   assert.equal(parsed.rounds[0].soundEmissions?.[0]?.position?.z, 10);

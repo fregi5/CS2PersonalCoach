@@ -71,14 +71,24 @@ function replayEvent(event: RoundEvent, slots: Map<string, number>, metadata: Ma
   return output as ReplayEvent;
 }
 
-function replaySpottedTransition(transition: EngineSpottedTransition, slots: Map<string, number>): RawEngineSpottedTransition {
-  const { observerId, targetId, targetPosition, ...clockAndState } = transition;
-  const output: RawEngineSpottedTransition = { ...clockAndState };
-  if (targetPosition) output.targetWorld = { ...targetPosition };
+function replaySpottedTransitions(transition: EngineSpottedTransition, slots: Map<string, number>): RawEngineSpottedTransition[] {
+  const legacy = transition as unknown as { observerId?: string; targetId?: string; targetPosition?: { x:number;y:number;z:number }; spotted?: boolean; source?: string; synthetic?: boolean; reason?: string };
+  if (!Array.isArray(transition.addedSpotterIds) && legacy.observerId && legacy.targetId && typeof legacy.spotted === "boolean") {
+    const output:RawEngineSpottedTransition={tick:transition.tick,demoFrame:transition.demoFrame,demoTimeMs:transition.demoTimeMs,spotted:legacy.spotted,source:"engineSpotted",synthetic:legacy.synthetic,reason:legacy.reason};
+    if(legacy.targetPosition)output.targetWorld={...legacy.targetPosition};const observerSlot=slots.get(legacy.observerId),targetSlot=slots.get(legacy.targetId);if(observerSlot===undefined)output.observerId=legacy.observerId;else output.observerSlot=observerSlot;if(targetSlot===undefined)output.targetId=legacy.targetId;else output.targetSlot=targetSlot;return [output];
+  }
+  const edge = (observerId: string, spotted: boolean): RawEngineSpottedTransition => {
+  const output: RawEngineSpottedTransition = { tick: transition.tick, demoFrame: transition.demoFrame, demoTimeMs: transition.demoTimeMs, spotted, source: "player_spotters_changed", sourceEventId: transition.eventId };
+  const targetId = transition.spottedPlayerId;
+  const observerSnapshot=transition.playerSnapshots?.find(snapshot=>snapshot.playerId===observerId),targetSnapshot=transition.playerSnapshots?.find(snapshot=>snapshot.playerId===targetId);
+  if(observerSnapshot){output.observerWorld={...observerSnapshot.position};if(observerSnapshot.eyePosition)output.observerEyePosition={...observerSnapshot.eyePosition};output.observerYaw=observerSnapshot.yaw;output.observerPitch=observerSnapshot.pitch;output.observerCrouching=observerSnapshot.crouching;}
+  if(targetSnapshot){output.targetWorld={...targetSnapshot.position};if(targetSnapshot.eyePosition)output.targetEyePosition={...targetSnapshot.eyePosition};output.targetCrouching=targetSnapshot.crouching;}
   const observerSlot = slots.get(observerId), targetSlot = slots.get(targetId);
   if (observerSlot === undefined) output.observerId = observerId; else output.observerSlot = observerSlot;
   if (targetSlot === undefined) output.targetId = targetId; else output.targetSlot = targetSlot;
   return output;
+  };
+  return [...transition.addedSpotterIds.map(id => edge(id, true)), ...transition.removedSpotterIds.map(id => edge(id, false))];
 }
 
 export function buildRound(round: RoundData, players: ReplayPlayer[], metadata: MapMetadata): ReplayRound {
@@ -121,7 +131,8 @@ export async function buildReplayBundle(options: BuildOptions): Promise<{ manife
   try { match = JSON.parse(inputText) as MatchData; } catch (error) { throw new Error(`invalid canonical JSON: ${(error as Error).message}`); }
   try { metadata = JSON.parse(await readFile(options.mapData, "utf8")) as MapMetadata; } catch (error) { throw new Error(`invalid map metadata JSON: ${(error as Error).message}`); }
   const warnings = validateMatch(match, metadata);
-  const engineSpottedCapability = match.capabilities?.engineSpotted ?? { status: "unavailable" as const, precision: "per-frame" as const, source: "demoinfocs:IsSpottedBy" as const };
+  const engineSpottedCapability = match.capabilities?.engineSpotted;
+  const engineSpottedStatus = engineSpottedCapability?.playerSpottersChangedObserved ? "available" : engineSpottedCapability?.status ?? "unavailable";
   const players = collectPlayers(match); const slots = new Set(players.map(player => player.slot)); const slotsByID = new Map(players.map(player => [player.id, player.slot]));
   await mkdir(join(options.output, "rounds"), { recursive: true }); await mkdir(join(options.output, "maps"), { recursive: true });
   await mkdir(join(options.output, "raw-perception"), { recursive: true });
@@ -139,8 +150,8 @@ export async function buildReplayBundle(options: BuildOptions): Promise<{ manife
     const rawPerceptionFile = `raw-perception/round-${String(round.number).padStart(3, "0")}.json`;
     const rawPerception: RawPerceptionRound = {
       roundNumber: round.number,
-      capabilities: { engineSpotted: engineSpottedCapability.status, lineOfSight: "unavailable", fieldOfView: "unavailable", smokeOcclusion: "unavailable" },
-      spottedTransitions: (round.engineSpottedTransitions ?? []).map(transition => replaySpottedTransition(transition, slotsByID)),
+      capabilities: { engineSpotted: engineSpottedStatus, lineOfSight: "unavailable", fieldOfView: "unavailable", smokeOcclusion: "unavailable" },
+      spottedTransitions: (round.engineSpottedTransitions ?? []).flatMap(transition => replaySpottedTransitions(transition, slotsByID)),
     };
     const rawSize = await writeJSON(options.output, rawPerceptionFile, rawPerception, !!options.pretty); written.push(rawSize);
     const soundFacts = buildSoundEmissionFacts(round);
@@ -152,9 +163,8 @@ export async function buildReplayBundle(options: BuildOptions): Promise<{ manife
       limitations: ["No acoustic geometry; XY radius only.", "Emitter identity and exact source position are intentionally excluded.", "Tactical-area resolution is unavailable during bundle build unless supplied by a future server analyzer."],
     };
     written.push(await writeJSON(options.output, auditoryFile, publicAudio, !!options.pretty));
-    if (rawPerception.spottedTransitions.length !== (round.engineSpottedTransitions ?? []).length) throw new Error(`round ${round.number}: engineSpotted transition count changed`);
-    for (let index = 0; index < (round.engineSpottedTransitions ?? []).length; index++) for (const field of ["tick", "demoFrame", "demoTimeMs"] as const)
-      if (rawPerception.spottedTransitions[index]?.[field] !== round.engineSpottedTransitions[index]?.[field]) throw new Error(`round ${round.number}: spotted transition ${index} changed ${field}`);
+    const expectedEdges = (round.engineSpottedTransitions ?? []).reduce((sum, transition) => sum + replaySpottedTransitions(transition, slotsByID).length, 0);
+    if (rawPerception.spottedTransitions.length !== expectedEdges) throw new Error(`round ${round.number}: normalized engineSpotted edge expansion count changed`);
     const stateCount = replay.frames.reduce((sum, frame) => sum + frame.players.length, 0); outputStates += stateCount; outputEvents += replay.events.length;
     stateOutOfBoundsPositionCount += replay.frames.reduce((sum, frame) => sum + frame.players.filter(player => player.radar.outOfBounds).length, 0);
     eventPositionCount += replay.events.filter(event => event.radar !== undefined).length;

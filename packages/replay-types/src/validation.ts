@@ -53,7 +53,7 @@ export function parseRawPerceptionRound(value: unknown): RawPerceptionRound {
     const transition = object(raw, `spottedTransitions[${index}]`);
     number(transition.tick, "spottedTransition.tick"); number(transition.demoFrame, "spottedTransition.demoFrame");
     if (typeof transition.spotted !== "boolean") throw new Error("spottedTransition.spotted must be boolean");
-    if (transition.source !== "engineSpotted") throw new Error("spottedTransition.source must be engineSpotted");
+    if (transition.source !== "engineSpotted" && transition.source !== "player_spotters_changed") throw new Error("spottedTransition.source must describe engine spotted data");
   });
   return data as unknown as RawPerceptionRound;
 }

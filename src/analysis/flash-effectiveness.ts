@@ -59,7 +59,7 @@ function eventId(round: number, index: number, event: RoundEvent): string {
 }
 
 function spottedId(round: number, index: number, event: EngineSpottedTransition): string {
-  return `round:${round}:spotted:${index}:${event.observerId}:${event.targetId}:t${event.tick}`;
+  return event.eventId || `round:${round}:spotted:${index}:${event.spottedPlayerId}:t${event.tick}`;
 }
 
 function ticksForMs(round: RoundData, milliseconds: number): number {
@@ -169,9 +169,11 @@ function reliableContacts(round: RoundData, playerId: string, fromTick: number, 
     }
   });
   round.engineSpottedTransitions.forEach((transition, index) => {
-    if (!transition.synthetic && transition.spotted && transition.tick >= fromTick && transition.tick <= toTick && (transition.observerId === playerId || transition.targetId === playerId)) {
-      const enemyId = transition.observerId === playerId ? transition.targetId : transition.observerId;
-      contacts.push({ id: spottedId(round.number, index, transition), tick: transition.tick, demoFrame: transition.demoFrame, demoTimeMs: transition.demoTimeMs, evidenceType: "engine_spotted", reliability: "medium", playerId, enemyId, sourceIndex: index });
+    if (transition.tick < fromTick || transition.tick > toTick) return;
+    for (const observerId of transition.addedSpotterIds) {
+      if (observerId !== playerId && transition.spottedPlayerId !== playerId) continue;
+      const enemyId = observerId === playerId ? transition.spottedPlayerId : observerId;
+      contacts.push({ id: `${spottedId(round.number, index, transition)}:${observerId}`, tick: transition.tick, demoFrame: transition.demoFrame, demoTimeMs: transition.demoTimeMs, evidenceType: "engine_spotted", reliability: "medium", playerId, enemyId, sourceIndex: index });
     }
   });
   return contacts.sort((a, b) => a.tick - b.tick || a.id.localeCompare(b.id));

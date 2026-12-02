@@ -78,8 +78,8 @@ func ParseFile(path string, options Options) (model.MatchData, error) {
 			DuplicateRoundNumbers: []int{},
 			Anomalies:             []string{},
 		},
-		Capabilities: model.MatchCapabilities{EngineSpotted: model.Capability{
-			Status: "unavailable", Precision: "per-frame", Source: "demoinfocs:IsSpottedBy",
+		Capabilities: model.MatchCapabilities{EngineSpotted: model.EngineSpottedCapability{
+			Source: "unavailable", Semantics: "engine_spotted_radar",
 		}},
 	}
 
@@ -102,11 +102,7 @@ func ParseFile(path string, options Options) (model.MatchData, error) {
 	})
 	if c != nil {
 		c.finalizeSoundDiagnostics()
-		if c.spotted != nil && c.current != nil {
-			c.spotted.closeAll(c.clock(), "demoEnd")
-			c.appendSpottedTransitions()
-		}
-		c.finalizeSpottedCapability()
+		c.finalizeSpottedTracker()
 		c.finalizeFireEvents()
 		c.recalculateEventQuality()
 		finalRounds := 0
@@ -138,10 +134,7 @@ func (c *collector) registerHandlers() {
 	c.parser.RegisterEventHandler(func(events.RoundStart) {
 		state := c.parser.GameState()
 		c.finalizeSoundDiagnostics()
-		if c.spotted != nil && c.current != nil {
-			c.spotted.closeAll(c.clock(), "roundEnd")
-			c.appendSpottedTransitions()
-		}
+		c.finalizeSpottedTracker()
 		if state.IsWarmupPeriod() {
 			c.lifecycle.ignoreWarmupRound()
 			c.current = nil
@@ -160,7 +153,7 @@ func (c *collector) registerHandlers() {
 		c.projectileIDsByEntity = make(map[int]string)
 		c.lastSampleTick = at.Tick - c.sampleTicks(tickRate)
 		c.roundEnded = false
-		c.spotted = newSpottedTracker()
+		c.spotted = newSpottedTracker(c.match.ID, c.current.Number)
 		c.sound = newSoundTracker(c.current, &c.match.ParseQuality)
 	})
 
@@ -175,9 +168,9 @@ func (c *collector) registerHandlers() {
 		if c.current == nil || c.roundEnded {
 			return
 		}
-		state := c.parser.GameState()
 		at := c.clock()
-		c.scanEngineSpotted(state.Participants().All(), at)
+		c.flushSpotted("tick")
+		state := c.parser.GameState()
 		if at.Tick < c.lastSampleTick+c.sampleTicks(c.current.TickRate) {
 			return
 		}
@@ -191,6 +184,7 @@ func (c *collector) registerHandlers() {
 		c.current.EndTick = at.Tick
 		c.lastSampleTick = at.Tick
 	})
+	c.parser.RegisterEventHandler(func(event events.PlayerSpottersChanged) { c.recordSpottersCallback(event.Spotted) })
 
 	c.parser.RegisterEventHandler(func(event events.PlayerHurt) {
 		if c.current == nil || event.Player == nil {
@@ -220,10 +214,6 @@ func (c *collector) registerHandlers() {
 		c.ensurePlayer(event.Killer)
 		c.ensurePlayer(event.Assister)
 		at := c.clock()
-		if c.spotted != nil {
-			c.spotted.closePlayer(at, playerID(event.Victim))
-			c.appendSpottedTransitions()
-		}
 		c.addEvent(model.EliminationEvent{
 			Clock:        at,
 			Type:         "elimination",
@@ -324,10 +314,7 @@ func (c *collector) registerHandlers() {
 			return
 		}
 		at := c.clock()
-		if c.spotted != nil {
-			c.spotted.closeAll(at, "roundEnd")
-			c.appendSpottedTransitions()
-		}
+		c.flushSpotted("roundEnd")
 		c.lifecycle.result(at, teamIDFromState(event.WinnerState, event.Winner), int(event.Reason))
 		c.finalizeSoundDiagnostics()
 		c.roundEnded = true

@@ -124,7 +124,7 @@ test("old or absent sampled state reduces confidence through limitations", () =>
 });
 
 test("engine spotted is medium engine evidence and never labeled LOS", () => {
-  const round = baseRound([pop(), flashed("enemy", 2_000)], { engineSpottedTransitions: [{ tick: 1_020, demoFrame: 1_020, demoTimeMs: 15_300, observerId: "ally", targetId: "enemy", spotted: true, source: "engineSpotted" }] });
+  const round = baseRound([pop(), flashed("enemy", 2_000)], { engineSpottedTransitions: [{ tick: 1_020, demoFrame: 1_020, demoTimeMs: 15_300, eventId: "engine-spotted:test", roundNumber: 1, spottedPlayerId: "enemy", previousSpotterIds: [], currentSpotterIds: ["ally"], addedSpotterIds: ["ally"], removedSpotterIds: [], rawCallbackCount: 1, source: "player_spotters_changed", evidenceKind: "engine_spotted_radar", confidence: 1, unavailableContext: ["field_of_view"] }] });
   const [evaluation] = analyzeFlashEffectiveness(round);
   const spotted = evaluation?.evidence.find(item => item.evidenceType === "engine_spotted");
   assert.equal(spotted?.reliability, "medium");

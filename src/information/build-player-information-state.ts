@@ -1,108 +1,44 @@
-import type { ReplayPlayer, ReplayRound } from "../../packages/replay-types/src/index.ts";
-import type { InformationEvidence, KnownEnemyState, PlayerInformationState, TacticalGraph, TeamInformationState } from "./model.ts";
+import type { ReplayPlayer, ReplayRound, Vec3 } from "../../packages/replay-types/src/index.ts";
+import type { DirectVisualEvaluation } from "./direct-visual.ts";
+import type { InformationCapability, InformationEvidence, InformationSource, KnownEnemyState, PlayerInformationState, TacticalGraph, TeamInformationState } from "./model.ts";
 import { reachableAreas } from "./propagate-enemy-beliefs.ts";
 import type { AuditoryInformationEvidence, AuditoryTrack } from "../sound/model.ts";
 
-export interface PlayerInformationInput {
-  tick: number;
-  round: ReplayRound;
-  observerPlayerId: string;
-  players: ReplayPlayer[];
-  evidence: InformationEvidence[];
-  graph: TacticalGraph;
-  tickRate: number;
-  auditoryEvidence?: AuditoryInformationEvidence[];
-  auditoryTracks?: AuditoryTrack[];
-}
-
-function roundTeams(round: ReplayRound, players: ReplayPlayer[]): Map<string, string> {
-  const bySlot = new Map(players.map(player => [player.slot, player.id]));
-  const teams = new Map<string, string>();
-  for (const participant of round.participants ?? []) { const id = bySlot.get(participant.slot); if (id) teams.set(id, participant.teamId); }
-  for (const player of players) if (!teams.has(player.id)) teams.set(player.id, player.teamId);
-  return teams;
-}
-
-function deadPlayers(round: ReplayRound, players: ReplayPlayer[], tick: number): Set<string> {
-  const bySlot = new Map(players.map(player => [player.slot, player.id]));
-  return new Set(round.events.filter(event => event.type === "elimination" && event.tick <= tick).flatMap(event => {
-    const id = event.victimSlot === undefined ? event.victimId : bySlot.get(event.victimSlot);
-    return typeof id === "string" ? [id] : [];
-  }));
-}
-
-function knownFromEvidence(evidence: InformationEvidence, tick: number, direct: boolean, graph: TacticalGraph, tickRate: number): KnownEnemyState | null {
-  if (!evidence.enemyPlayerId) return null;
-  const age = Math.max(0, tick - evidence.tick), elapsedMs = age * 1000 / Math.max(1, tickRate);
-  const reachable = reachableAreas(evidence.areaId, elapsedMs, graph);
-  const unavailable = [...evidence.unavailableContext];
-  if (!evidence.areaId) unavailable.push("last known position did not resolve to a tactical polygon");
-  if (graph.status === "unavailable") unavailable.push("tactical connection graph unavailable; possible areas remain conservative");
-  if (reachable.usedProvisionalTravelTime) unavailable.push("possible-area expansion uses provisional travel times");
-  if (reachable.excludedBoostConnection) unavailable.push("boost connections excluded because independent traversal is not guaranteed");
-  return {
-    enemyPlayerId: evidence.enemyPlayerId, lastKnownTick: evidence.tick,
-    ...(evidence.areaId ? { lastKnownAreaId: evidence.areaId } : {}),
-    ...(evidence.position ? { lastKnownPosition: { ...evidence.position } } : {}),
-    source: direct ? evidence.source as KnownEnemyState["source"] : "teammate_inferred",
-    scope: direct ? "directly_observed" : "possibly_shared_with_team",
-    informationAgeTicks: age, possibleAreaIds: reachable.areaIds,
-    confidence: Number(Math.max(0.2, evidence.confidence * (direct ? 1 : 0.65) * Math.max(0.35, 1 - elapsedMs / 30_000)).toFixed(4)),
-    evidenceIds: [evidence.evidenceId],
-    unavailableContext: [...new Set(direct ? unavailable : [...unavailable, "voice communication unavailable; teammate sharing is only possible, not confirmed"])],
-  };
-}
+export interface PlayerInformationInput { tick: number; round: ReplayRound; observerPlayerId: string; players: ReplayPlayer[]; evidence: InformationEvidence[]; graph: TacticalGraph; tickRate: number; engineSpottedAvailable?: boolean; directVisualEvaluations?: DirectVisualEvaluation[]; auditoryEvidence?: AuditoryInformationEvidence[]; auditoryTracks?: AuditoryTrack[] }
+function roundTeams(round: ReplayRound, players: ReplayPlayer[]): Map<string, string> { const bySlot = new Map(players.map(p => [p.slot,p.id])); const out = new Map<string,string>(); for (const p of round.participants ?? []) { const id=bySlot.get(p.slot); if(id) out.set(id,p.teamId); } for(const p of players) if(!out.has(p.id)) out.set(p.id,p.teamId); return out; }
+function deadPlayers(round: ReplayRound, players: ReplayPlayer[], tick: number): Set<string> { const bySlot=new Map(players.map(p=>[p.slot,p.id])); return new Set(round.events.filter(e=>e.type==="elimination"&&e.tick<=tick).flatMap(e=>{const id=e.victimSlot===undefined?e.victimId:bySlot.get(e.victimSlot); return typeof id==="string"?[id]:[]})); }
+function currentPosition(round: ReplayRound, slot: number, tick: number): { position?: Vec3; stateTick?: number } { for(let i=round.frames.length-1;i>=0;i--){const f=round.frames[i]!;if(f.tick>tick)continue;const p=f.players.find(v=>v.slot===slot);if(p?.world&&"z" in p.world)return {position:{...p.world},stateTick:f.tick};}return{}; }
+const unique=(values:string[])=>[...new Set(values)].sort();
 
 export function buildPlayerInformationState(input: PlayerInformationInput): PlayerInformationState {
-  const teams = roundTeams(input.round, input.players), observerTeamId = teams.get(input.observerPlayerId) ?? "";
-  const dead = deadPlayers(input.round, input.players, input.tick);
-  const enemies = input.players.filter(player => teams.get(player.id) && teams.get(player.id) !== observerTeamId && !dead.has(player.id)).map(player => player.id).sort();
-  const candidates = input.evidence.filter(item => item.roundNumber === input.round.roundNumber && item.tick <= input.tick && item.informedTeamId === observerTeamId && item.enemyPlayerId && enemies.includes(item.enemyPlayerId))
-    .map(item => ({ item, direct: item.informedPlayerId === input.observerPlayerId }))
-    .filter(value => value.direct || value.item.scope === "directly_observed")
-    .sort((a, b) => a.item.tick - b.item.tick || Number(a.direct) - Number(b.direct) || a.item.evidenceId.localeCompare(b.item.evidenceId));
-  const latest = new Map<string, { item: InformationEvidence; direct: boolean }>();
-  for (const candidate of candidates) latest.set(candidate.item.enemyPlayerId!, candidate);
-  const knownEnemies = [...latest.values()].flatMap(candidate => {
-    const state = knownFromEvidence(candidate.item, input.tick, candidate.direct, input.graph, input.tickRate);
-    return state ? [state] : [];
-  }).sort((a, b) => a.enemyPlayerId.localeCompare(b.enemyPlayerId));
-  const known = new Set(knownEnemies.map(enemy => enemy.enemyPlayerId));
-  const auditoryContacts = (input.auditoryEvidence ?? []).filter(item => item.roundNumber === input.round.roundNumber && item.listenerPlayerId === input.observerPlayerId && item.tick <= input.tick && ["likely_noticed", "possibly_noticed"].includes(item.noticeability)).map(item => {
-    const age = input.tick - item.tick;
-    const possibleSourceAreaIds = [...new Set(item.possibleSourceAreaIds.flatMap(area => reachableAreas(area, age * 1000 / Math.max(1, input.tickRate), input.graph).areaIds))].sort();
-    const track = (input.auditoryTracks ?? []).filter(value => value.roundNumber === input.round.roundNumber && value.listenerPlayerId === input.observerPlayerId && value.lastTick <= input.tick && value.evidenceIds.includes(item.evidenceId)).at(-1);
-    return {
-      contactId: `contact-${item.evidenceId}`, lastHeardTick: item.tick, informationAgeTicks: age, soundType: item.soundType, noticeability: item.noticeability,
-      possibleSourceAreaIds, ...(item.approximateDirectionDegrees === undefined ? {} : { approximateDirectionDegrees: item.approximateDirectionDegrees }),
-      ...(item.distanceBand === undefined ? {} : { distanceBand: item.distanceBand }), ...(track ? { inferredMovement: track.inferredMovement } : {}),
-      possibleEnemyCountMin: item.possibleEnemyCountMin, confidence: item.confidence, evidenceIds: [item.evidenceId], unavailableContext: [...item.unavailableContext],
-    };
-  }).sort((a, b) => a.lastHeardTick - b.lastHeardTick || a.contactId.localeCompare(b.contactId));
-  return {
-    tick: input.tick, roundNumber: input.round.roundNumber, observerPlayerId: input.observerPlayerId, observerTeamId,
-    knownEnemies, unknownEnemyIds: enemies.filter(id => !known.has(id)), auditoryContacts,
-    evidenceIds: [...new Set([...knownEnemies.flatMap(enemy => enemy.evidenceIds), ...auditoryContacts.flatMap(contact => contact.evidenceIds)])].sort(),
-  };
+  const teams=roundTeams(input.round,input.players), observerTeamId=teams.get(input.observerPlayerId)??"", byId=new Map(input.players.map(p=>[p.id,p]));
+  const dead=deadPlayers(input.round,input.players,input.tick), enemyIds=input.players.filter(p=>teams.get(p.id)&&teams.get(p.id)!==observerTeamId&&!dead.has(p.id)).map(p=>p.id).sort();
+  const engineAvailable=input.engineSpottedAvailable??input.evidence.some(e=>e.roundNumber===input.round.roundNumber&&e.source==="engine_spotted_radar");
+  const visualRelevant=(input.directVisualEvaluations??[]).filter(v=>v.roundNumber===input.round.roundNumber&&v.observerPlayerId===input.observerPlayerId&&v.tick<=input.tick);
+  const capability:InformationCapability={engineSpottedAvailable:engineAvailable,directVisualEvaluationAvailable:visualRelevant.some(v=>v.available),mapGeometryAvailable:visualRelevant.some(v=>!v.unavailableContext.includes("map_geometry")),smokeEvaluationAvailable:visualRelevant.some(v=>!v.unavailableContext.includes("smoke_occlusion")),flashEvaluationAvailable:visualRelevant.some(v=>v.flashState?.classification!=="unknown")};
+  const enemies:KnownEnemyState[]=enemyIds.map(enemyPlayerId=>{
+    const engine=input.evidence.filter(e=>e.roundNumber===input.round.roundNumber&&e.tick<=input.tick&&e.informedPlayerId===input.observerPlayerId&&e.enemyPlayerId===enemyPlayerId&&e.source==="engine_spotted_radar").sort((a,b)=>a.tick-b.tick||a.evidenceId.localeCompare(b.evidenceId));
+    const other=input.evidence.filter(e=>e.roundNumber===input.round.roundNumber&&e.tick<=input.tick&&e.informedPlayerId===input.observerPlayerId&&e.enemyPlayerId===enemyPlayerId&&e.source!=="engine_spotted_radar"&&e.position).sort((a,b)=>a.tick-b.tick||a.evidenceId.localeCompare(b.evidenceId));
+    const activeEngine=engine.at(-1)?.active===true, engineStart=[...engine].reverse().find(e=>e.active===true);
+    const visual=visualRelevant.filter(v=>v.enemyPlayerId===enemyPlayerId).sort((a,b)=>a.tick-b.tick||a.evidenceIds.join().localeCompare(b.evidenceIds.join())); const latestVisual=visual.at(-1), activeVisual=latestVisual?.available===true&&latestVisual.candidate;
+    const sources:InformationSource[]=[...(activeEngine?["engine_spotted_radar" as const]:[]),...(activeVisual?["direct_visual_candidate" as const]:[])];
+    const activeEvidence=[...(activeEngine&&engineStart?[engineStart]:[])]; const acquired=Math.min(...[...(engineStart?[engineStart.tick]:[]),...(visual.find(v=>v.available&&v.candidate)?[visual.find(v=>v.available&&v.candidate)!.tick]:[]),...(other[0]?[other[0].tick]:[])]);
+    const player=byId.get(enemyPlayerId), live=player?currentPosition(input.round,player.slot,input.tick):{};
+    const lastEngine=engine.at(-1), closePosition=!activeEngine&&lastEngine?.active===false&&player?currentPosition(input.round,player.slot,lastEngine.tick).position:undefined;
+    const lastVisualPositive=[...visual].reverse().find(v=>v.available&&v.candidate), visualClose=latestVisual?.available&&!latestVisual.candidate&&lastVisualPositive;
+    const historical=[...other.map(e=>({tick:e.tick,position:e.position,evidenceIds:[e.evidenceId],confidence:e.confidence,unavailable:e.unavailableContext})),...engine.filter(e=>e.active===true).map(e=>({tick:e.tick,position:e.position,evidenceIds:[e.evidenceId],confidence:e.confidence,unavailable:e.unavailableContext})),...(closePosition&&lastEngine?[{tick:lastEngine.tick,position:closePosition,evidenceIds:unique([...(engineStart?[engineStart.evidenceId]:[]),lastEngine.evidenceId]),confidence:lastEngine.confidence,unavailable:lastEngine.unavailableContext}]:[]),...visual.filter(v=>v.available&&v.candidate).map(v=>({tick:v.tick,position:v.targetPosition,evidenceIds:v.evidenceIds,confidence:v.confidence,unavailable:v.unavailableContext})),...(visualClose?[{tick:latestVisual.tick,position:latestVisual.targetPosition??lastVisualPositive.targetPosition,evidenceIds:unique([...lastVisualPositive.evidenceIds,...latestVisual.evidenceIds]),confidence:lastVisualPositive.confidence,unavailable:unique([...lastVisualPositive.unavailableContext,...latestVisual.unavailableContext])}]:[])].sort((a,b)=>a.tick-b.tick);
+    const last=historical.at(-1), current=sources.length>0;
+    const status=current?(sources.length===2?"current_multiple_sources":activeEngine?"current_engine_spotted":"current_direct_visual_candidate"):(last?"last_known":(!engineAvailable&&!visualRelevant.length?"evidence_unavailable":"unknown"));
+    const position=current?live.position:last?.position; const lastUpdated=current?(live.stateTick??Math.max(...activeEvidence.map(e=>e.tick),latestVisual?.tick??0)):last?.tick;
+    const stateEvidence=position&&lastUpdated!==undefined&&player?`player-state-r${input.round.roundNumber}-t${lastUpdated}-s${player.slot}`:undefined;
+    const evidenceIds=unique([...(activeEngine&&engineStart?[engineStart.evidenceId]:[]),...(activeVisual&&latestVisual?latestVisual.evidenceIds:[]),...(!current&&last?last.evidenceIds:[]),...(stateEvidence?[stateEvidence]:[])]);
+    const unavailable=unique([...(activeEngine&&engineStart?engineStart.unavailableContext:[]),...(latestVisual?latestVisual.unavailableContext:[]),...(!current&&last?last.unavailable:[])]);
+    const age=lastUpdated===undefined?0:Math.max(0,input.tick-lastUpdated), area=position?undefined:undefined;
+    return {enemyPlayerId,status,...(position?{position:{...position},lastKnownPosition:{...position}}:{}),...(Number.isFinite(acquired)?{acquiredTick:acquired}:{}),...(lastUpdated===undefined?{}:{lastUpdatedTick:lastUpdated,lastKnownTick:lastUpdated}),activeSources:sources,source:"spotted",scope:"directly_observed",informationAgeTicks:age,possibleAreaIds:[],confidence:current?Math.max(engineStart?.confidence??0,latestVisual?.confidence??0):(last?.confidence??0),evidenceIds,unavailableContext:unavailable};
+  });
+  const knownEnemies=enemies.filter(e=>e.status!=="unknown"&&e.status!=="evidence_unavailable");
+  const auditoryContacts=(input.auditoryEvidence??[]).filter(e=>e.roundNumber===input.round.roundNumber&&e.listenerPlayerId===input.observerPlayerId&&e.tick<=input.tick&&["likely_noticed","possibly_noticed"].includes(e.noticeability)).map(e=>{const age=input.tick-e.tick;return{contactId:`contact-${e.evidenceId}`,lastHeardTick:e.tick,informationAgeTicks:age,soundType:e.soundType,noticeability:e.noticeability,possibleSourceAreaIds:unique(e.possibleSourceAreaIds.flatMap(a=>reachableAreas(a,age*1000/Math.max(1,input.tickRate),input.graph).areaIds)),...(e.approximateDirectionDegrees===undefined?{}:{approximateDirectionDegrees:e.approximateDirectionDegrees}),...(e.distanceBand===undefined?{}:{distanceBand:e.distanceBand}),possibleEnemyCountMin:e.possibleEnemyCountMin,confidence:e.confidence,evidenceIds:[e.evidenceId],unavailableContext:[...e.unavailableContext]};});
+  return {tick:input.tick,roundNumber:input.round.roundNumber,observerPlayerId:input.observerPlayerId,observerTeamId,capability,enemies,knownEnemies,unknownEnemyIds:enemies.filter(e=>e.status==="unknown").map(e=>e.enemyPlayerId),auditoryContacts,evidenceIds:unique([...knownEnemies.flatMap(e=>e.evidenceIds),...auditoryContacts.flatMap(e=>e.evidenceIds)])};
 }
 
-export function buildTeamInformationState(input: Omit<PlayerInformationInput, "observerPlayerId"> & { teamId: string }): TeamInformationState {
-  const teams = roundTeams(input.round, input.players);
-  const members = input.players.filter(player => teams.get(player.id) === input.teamId).map(player => player.id);
-  const playerStates = members.map(observerPlayerId => buildPlayerInformationState({ ...input, observerPlayerId }));
-  const direct = new Map<string, KnownEnemyState>(), shared = new Map<string, KnownEnemyState>();
-  for (const state of playerStates) for (const enemy of state.knownEnemies) {
-    const target = enemy.scope === "directly_observed" ? direct : shared;
-    const prior = target.get(enemy.enemyPlayerId);
-    if (!prior || enemy.lastKnownTick > prior.lastKnownTick || (enemy.lastKnownTick === prior.lastKnownTick && enemy.confidence > prior.confidence)) target.set(enemy.enemyPlayerId, enemy);
-  }
-  const directlyKnownByAtLeastOnePlayer = [...direct.values()].sort((a, b) => a.enemyPlayerId.localeCompare(b.enemyPlayerId));
-  const possiblySharedKnowledge = [...shared.values()].sort((a, b) => a.enemyPlayerId.localeCompare(b.enemyPlayerId));
-  const confidenceValues = directlyKnownByAtLeastOnePlayer.map(item => item.confidence);
-  return {
-    tick: input.tick, roundNumber: input.round.roundNumber, teamId: input.teamId,
-    directlyKnownByAtLeastOnePlayer, possiblySharedKnowledge,
-    confidence: confidenceValues.length ? Number((confidenceValues.reduce((sum, value) => sum + value, 0) / confidenceValues.length).toFixed(4)) : 0,
-    unavailableContext: ["voice communication unavailable; team knowledge is not an unconditional union"],
-  };
-}
+export function buildTeamInformationState(input:Omit<PlayerInformationInput,"observerPlayerId">&{teamId:string}):TeamInformationState { const teams=roundTeams(input.round,input.players),states=input.players.filter(p=>teams.get(p.id)===input.teamId).map(p=>buildPlayerInformationState({...input,observerPlayerId:p.id}));const direct=new Map<string,KnownEnemyState>();for(const state of states)for(const enemy of state.knownEnemies){const prior=direct.get(enemy.enemyPlayerId);if(!prior||(enemy.lastUpdatedTick??0)>(prior.lastUpdatedTick??0))direct.set(enemy.enemyPlayerId,enemy);}const values=[...direct.values()].sort((a,b)=>a.enemyPlayerId.localeCompare(b.enemyPlayerId));return{tick:input.tick,roundNumber:input.round.roundNumber,teamId:input.teamId,directlyKnownByAtLeastOnePlayer:values,possiblySharedKnowledge:[],confidence:values.length?values.reduce((s,v)=>s+v.confidence,0)/values.length:0,unavailableContext:["voice communication unavailable; team knowledge is not an unconditional union"]};}

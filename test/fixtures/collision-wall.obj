@@ -1,0 +1,6 @@
+# Synthetic test-only square wall at x=5. Not Mirage geometry.
+v 5 -100 -100
+v 5 100 -100
+v 5 100 100
+v 5 -100 100
+f 1 2 3 4

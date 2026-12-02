@@ -36,10 +36,12 @@ export class PlayerInformationSceneBuilder implements ReplaySceneBuilder<PlayerI
         ...(enemy.lastKnownPosition ? { world: { ...enemy.lastKnownPosition } } : {}),
         source: enemy.source,
         scope: enemy.scope,
-        lastKnownTick: enemy.lastKnownTick,
+        lastKnownTick: enemy.lastKnownTick ?? input.snapshot.currentTick,
         informationAgeTicks: enemy.informationAgeTicks,
         confidence: enemy.confidence,
         evidenceIds: [...enemy.evidenceIds],
+        status: enemy.status,
+        activeSources: [...enemy.activeSources],
       })),
       possibleAreaIds: [...new Set([
         ...input.information.knownEnemies.flatMap(enemy => enemy.possibleAreaIds),

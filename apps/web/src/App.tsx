@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildRoundIndex, buildTimelineMarkers, filterEvents, HttpReplayDataSource, PlaybackEngine, resolveTacticalArea, roundEndReasonLabel, type ReplayDataSource, type PlaybackSnapshot, type ReplayScene, type RouteDisplayMode, type TacticalAreaResolution } from "../../../packages/replay-core/src/index.ts";
 import type { AuditoryReplayRound, RawPerceptionRound, ReplayEvent, ReplayManifest, ReplayPlayer, ReplayRound, Vec3 } from "../../../packages/replay-types/src/index.ts";
-import { buildInformationEvidence, buildPlayerInformationState, PlayerInformationSceneBuilder, type PlayerInformationState } from "../../../src/information/index.ts";
+import { buildInformationEvidence, buildPlayerInformationState, evaluateDirectVisualCandidate, PlayerInformationSceneBuilder, type PlayerInformationState } from "../../../src/information/index.ts";
 import { buildAuditoryTracks, type AuditoryInformationEvidence } from "../../../src/sound/index.ts";
 import { eventCategory, eventLabel } from "./event-label.ts";
 import { ReplayCanvas, type TacticalAreaDebugProbe } from "./ReplayCanvas.tsx";
@@ -75,19 +75,31 @@ export function App({ createDataSource = defaultDataSourceFactory, tacticalAreaD
   }) : [], [round, rawPerception, players, areaDataset]);
   const auditoryEvidence = useMemo(() => (auditoryRound?.evidence ?? []) as unknown as AuditoryInformationEvidence[], [auditoryRound]);
   const auditoryTracks = useMemo(() => buildAuditoryTracks(auditoryEvidence, snapshot.currentTick), [auditoryEvidence, snapshot.currentTick]);
+  const directVisualEvaluations = useMemo(() => {
+    if (!round || !selectedPlayer || selectedSlot === null) return [];
+    const observer = snapshot.interpolatedPlayers.find(value => value.slot === selectedSlot); if (!observer) return [];
+    const observerTeam = round.participants?.find(value => value.slot === selectedSlot)?.teamId ?? selectedPlayer.teamId;
+    return snapshot.interpolatedPlayers.flatMap(enemy => {
+      const identity = players.find(value => value.slot === enemy.slot), team = round.participants?.find(value => value.slot === enemy.slot)?.teamId ?? identity?.teamId;
+      if (!identity || enemy.slot === selectedSlot || team === observerTeam) return [];
+      return [evaluateDirectVisualCandidate({ roundNumber: round.roundNumber, tick: snapshot.currentTick, observerPlayerId: selectedPlayer.id, enemyPlayerId: identity.id, observer, enemy, capabilities: { mapGeometryAvailable: false, smokeEvaluationAvailable: false } })];
+    });
+  }, [round, selectedPlayer, selectedSlot, snapshot.currentTick, snapshot.interpolatedPlayers, players]);
   const informationState = useMemo(() => round && manifest && selectedPlayer && areaDataset ? buildPlayerInformationState({
     tick: snapshot.currentTick, round, observerPlayerId: selectedPlayer.id, players, evidence: informationEvidence,
-    graph: areaDataset.tacticalGraph, tickRate: manifest.tickRate ?? 64, auditoryEvidence, auditoryTracks,
-  }) : null, [round, manifest, selectedPlayer, areaDataset, snapshot.currentTick, players, informationEvidence, auditoryEvidence, auditoryTracks]);
+    graph: areaDataset.tacticalGraph, tickRate: manifest.tickRate ?? 64, engineSpottedAvailable: rawPerception?.capabilities.engineSpotted !== "unavailable", directVisualEvaluations, auditoryEvidence, auditoryTracks,
+  }) : null, [round, manifest, selectedPlayer, areaDataset, snapshot.currentTick, players, informationEvidence, rawPerception, directVisualEvaluations, auditoryEvidence, auditoryTracks]);
   const informationSceneBuilder = useMemo(() => new PlayerInformationSceneBuilder(), []);
   const buildInformationScene = useCallback((nextSnapshot: PlaybackSnapshot, route: ReturnType<typeof buildRoundIndex>, mode: RouteDisplayMode): ReplayScene | null => {
     if (replayMode !== "player_information" || !round || !manifest || !selectedPlayer || selectedSlot === null || !areaDataset) return null;
     const tracks = buildAuditoryTracks(auditoryEvidence, nextSnapshot.currentTick);
-    const state = buildPlayerInformationState({ tick: nextSnapshot.currentTick, round, observerPlayerId: selectedPlayer.id, players, evidence: informationEvidence, graph: areaDataset.tacticalGraph, tickRate: manifest.tickRate ?? 64, auditoryEvidence, auditoryTracks: tracks });
     const observerTeam = round.participants?.find(participant => participant.slot === selectedSlot)?.teamId ?? selectedPlayer.teamId;
+    const observer = nextSnapshot.interpolatedPlayers.find(value => value.slot === selectedSlot);
+    const visual = observer ? nextSnapshot.interpolatedPlayers.flatMap(enemy => { const identity=players.find(value=>value.slot===enemy.slot),team=round.participants?.find(value=>value.slot===enemy.slot)?.teamId??identity?.teamId;if(!identity||enemy.slot===selectedSlot||team===observerTeam)return [];return [evaluateDirectVisualCandidate({roundNumber:round.roundNumber,tick:nextSnapshot.currentTick,observerPlayerId:selectedPlayer.id,enemyPlayerId:identity.id,observer,enemy,capabilities:{mapGeometryAvailable:false,smokeEvaluationAvailable:false}})]; }) : [];
+    const state = buildPlayerInformationState({ tick: nextSnapshot.currentTick, round, observerPlayerId: selectedPlayer.id, players, evidence: informationEvidence, graph: areaDataset.tacticalGraph, tickRate: manifest.tickRate ?? 64, engineSpottedAvailable: rawPerception?.capabilities.engineSpotted !== "unavailable", directVisualEvaluations: visual, auditoryEvidence, auditoryTracks: tracks });
     const friendlySlots = (round.participants ?? []).filter(participant => participant.teamId === observerTeam).map(participant => participant.slot);
     return informationSceneBuilder.build({ snapshot: nextSnapshot, index: route, routeMode: mode, observerSlot: selectedSlot, friendlySlots, information: state });
-  }, [replayMode, round, manifest, selectedPlayer, selectedSlot, areaDataset, players, informationEvidence, auditoryEvidence, informationSceneBuilder]);
+  }, [replayMode, round, manifest, selectedPlayer, selectedSlot, areaDataset, players, informationEvidence, rawPerception, auditoryEvidence, informationSceneBuilder]);
   const stateTick = selectedSlot === null || !snapshot.currentFrame?.players.some(player => player.slot === selectedSlot) ? null : snapshot.currentFrame.tick;
   const visibleEvents = useMemo(() => round ? filterEvents(round.events, eventTypes, selectedSlot, relatedOnly) : [], [round, eventTypes, selectedSlot, relatedOnly]);
   function sync() { setSnapshot(engineRef.current.snapshot()); }
@@ -171,19 +183,19 @@ function InformationDebugPanel({ state, rawPerception, selectedPlayer, selectedS
   return <section className="panel information-debug"><h2>Player Information (Experimental)</h2>
     <p className="information-limits">基于 spotted 与可验证事件重建，不包含完整 FOV、地图几何 LOS、烟雾遮挡、声音及语音通信。</p>
     <div className="information-toggles">
-      <label><input type="checkbox" checked={showCurrentSpotted} onChange={event => setShowCurrentSpotted(event.target.checked)} />spotted 当前关系</label>
+      <label><input type="checkbox" checked={showCurrentSpotted} onChange={event => setShowCurrentSpotted(event.target.checked)} />Engine spotted/radar debug</label>
       <label><input type="checkbox" checked={showLastKnown} onChange={event => setShowLastKnown(event.target.checked)} />最后已知位置</label>
       <label><input type="checkbox" checked={showPossibleAreas} onChange={event => setShowPossibleAreas(event.target.checked)} />可能区域</label>
       <label className="world-truth-toggle"><input type="checkbox" checked={showWorldTruth} onChange={event => setShowWorldTruth(event.target.checked)} />world truth 对照（仅调试）</label>
     </div>
-    <dl><dt>当前 Tick</dt><dd>{state?.tick ?? "不可用"}</dd><dt>Observer</dt><dd>{selectedPlayer.name}<small>{selectedPlayer.id}</small></dd><dt>当前 spotted edges</dt><dd>{showCurrentSpotted ? [...active.values()].filter(Boolean).length : "已隐藏"}</dd><dt>连接图</dt><dd>未配置时采用保守不扩散</dd></dl>
-    <div className="known-enemies">{state?.knownEnemies.map(enemy => <article key={enemy.enemyPlayerId}>
-      <strong>{enemy.enemyPlayerId}</strong><span>{enemy.scope} · {enemy.source}</span>
-      <span>last tick {enemy.lastKnownTick} · age {enemy.informationAgeTicks}</span>
+    <dl><dt>当前 Tick</dt><dd>{state?.tick ?? "不可用"}</dd><dt>Observer</dt><dd>{selectedPlayer.name}<small>{selectedPlayer.id}</small></dd><dt>当前 spotted edges</dt><dd>{showCurrentSpotted ? [...active.values()].filter(Boolean).length : "已隐藏"}</dd><dt>Engine spotted capability</dt><dd>{state?.capability.engineSpottedAvailable ? "available" : "unavailable"}</dd><dt>Direct visual</dt><dd>{state?.capability.directVisualEvaluationAvailable ? "available" : "unavailable（缺少碰撞几何/烟雾体积）"}</dd></dl>
+    <div className="known-enemies">{state?.enemies.map(enemy => <article key={enemy.enemyPlayerId}>
+      <strong>{enemy.enemyPlayerId}</strong><span>{enemy.status}</span><span>sources {enemy.activeSources.join(" + ") || "none"}</span>
+      <span>acquired {enemy.acquiredTick ?? "—"} · updated {enemy.lastUpdatedTick ?? "—"} · age {enemy.informationAgeTicks}</span>
       <span>area {enemy.lastKnownAreaId ?? "unresolved"}</span>
       <span>possible {enemy.possibleAreaIds.join("、") || "无"}</span>
       <span>confidence {enemy.confidence.toFixed(2)}</span>
-      <small>{enemy.evidenceIds.join(", ")}</small>
+      <small>{enemy.evidenceIds.join(", ") || "no evidence"}</small><small>{enemy.unavailableContext.join(" · ")}</small>
     </article>)}</div>
     <h3>Auditory contacts</h3>
     <div className="known-enemies">{state?.auditoryContacts.map(contact => <article key={contact.contactId}>

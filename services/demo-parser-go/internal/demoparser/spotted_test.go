@@ -1,198 +1,163 @@
 package demoparser
 
 import (
+	"encoding/json"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/common"
-
 	"tacticalfpscoach/demoparser/internal/model"
 )
 
-func TestSpottedFalseTrueTrueFalseTransitions(t *testing.T) {
-	tracker := newSpottedTracker()
-	observer, target := spottedTestEndpoint("observer", "T", 1), spottedTestEndpoint("target", "CT", 2)
-	tracker.beginFrame()
-	tracker.observe(testClock(100), observer, target, false)
-	tracker.observe(testClock(101), observer, target, true)
-	tracker.observe(testClock(102), observer, target, true)
-	tracker.observe(testClock(103), observer, target, false)
-	got := tracker.takeTransitions()
-	if len(got) != 2 || !got[0].Spotted || got[1].Spotted || got[0].Tick != 101 || got[1].Tick != 103 {
-		t.Fatalf("unexpected transitions: %+v", got)
-	}
+func spotClock(tick int) model.Clock {
+	return model.Clock{Tick: tick, DemoFrame: tick + 10, DemoTimeMS: int64(tick * 16)}
+}
+func transitions(t *spottedTracker) []model.EngineSpottedTransition {
+	t.flush("tick")
+	return t.takeTransitions()
 }
 
-func TestSpottedStartCarriesStableTeamsAndTargetPosition(t *testing.T) {
-	tracker := newSpottedTracker()
-	position := model.Vec3{X: 10, Y: 20, Z: 30}
-	observer, target := spottedTestEndpoint("steam:observer", "T", 1), spottedTestEndpoint("steam:target", "CT", 2)
-	observer.TeamID, target.TeamID, target.Position = "team-a", "team-b", &position
-	tracker.observe(testClock(10), observer, target, true)
-	got := tracker.takeTransitions()
-	if len(got) != 1 || got[0].ObserverID != "steam:observer" || got[0].ObserverTeamID != "team-a" || got[0].TargetTeamID != "team-b" || got[0].TargetPosition == nil || got[0].TargetPosition.Z != 30 {
-		t.Fatalf("spotted fact lost stable identity/team/position: %+v", got)
+func TestNormalizedSpotterAddedRemovedAndEmpty(t *testing.T) {
+	s := newSpottedTracker("match", 1)
+	s.observe(spotClock(10), "target", []string{"b", "a"}, false)
+	got := transitions(s)
+	if len(got) != 1 || !reflect.DeepEqual(got[0].AddedSpotterIDs, []string{"a", "b"}) || got[0].RawCallbackCount != 1 {
+		t.Fatalf("bad add: %+v", got)
+	}
+	s.observe(spotClock(11), "target", []string{"b"}, false)
+	got = transitions(s)
+	if len(got) != 1 || !reflect.DeepEqual(got[0].RemovedSpotterIDs, []string{"a"}) {
+		t.Fatalf("bad remove: %+v", got)
+	}
+	s.observe(spotClock(12), "target", nil, false)
+	got = transitions(s)
+	if len(got) != 1 || len(got[0].CurrentSpotterIDs) != 0 || !reflect.DeepEqual(got[0].RemovedSpotterIDs, []string{"b"}) {
+		t.Fatalf("bad empty: %+v", got)
 	}
 }
-
-func TestShortSpottedWindowBelowSamplingIntervalIsRetained(t *testing.T) {
-	tracker := newSpottedTracker()
-	observer, target := spottedTestEndpoint("observer", "T", 1), spottedTestEndpoint("target", "CT", 2)
-	tracker.observe(testClock(100), observer, target, true)
-	tracker.observe(testClock(105), observer, target, false)
-	got := tracker.takeTransitions()
-	if len(got) != 2 || got[1].Tick-got[0].Tick >= 13 { // 13 ticks is approximately 200 ms at 64 tick.
-		t.Fatalf("short per-frame transition was lost: %+v", got)
+func TestSameTickCallbacksUseOnlyFinalSet(t *testing.T) {
+	s := newSpottedTracker("match", 1)
+	s.observe(spotClock(10), "target", []string{"a"}, false)
+	transitions(s)
+	s.observe(spotClock(11), "target", []string{"a", "b"}, false)
+	s.observe(spotClock(11), "target", []string{"a"}, false)
+	if got := transitions(s); len(got) != 0 {
+		t.Fatalf("intermediate set leaked: %+v", got)
+	}
+	if s.stats.sameTickDuplicates != 1 || s.stats.unchanged != 2 {
+		t.Fatalf("bad stats: %+v", s.stats)
 	}
 }
-
-func TestMultipleObserversKeepDirectionAndIndependentEdges(t *testing.T) {
-	tracker := newSpottedTracker()
-	target := spottedTestEndpoint("target", "CT", 3)
-	tracker.observe(testClock(10), spottedTestEndpoint("observer-a", "T", 1), target, true)
-	tracker.observe(testClock(10), spottedTestEndpoint("observer-b", "T", 2), target, true)
-	got := tracker.takeTransitions()
-	if len(got) != 2 || got[0].ObserverID != "observer-a" || got[1].ObserverID != "observer-b" || got[0].TargetID != "target" || got[1].TargetID != "target" {
-		t.Fatalf("observer-target direction or independence changed: %+v", got)
+func TestSameTickFinalChangeProducesOneTransition(t *testing.T) {
+	s := newSpottedTracker("match", 1)
+	s.observe(spotClock(10), "target", []string{"a"}, false)
+	s.observe(spotClock(10), "target", []string{"a", "b"}, false)
+	got := transitions(s)
+	if len(got) != 1 || got[0].RawCallbackCount != 2 || !reflect.DeepEqual(got[0].CurrentSpotterIDs, []string{"a", "b"}) {
+		t.Fatalf("bad aggregate: %+v", got)
 	}
 }
-
-func TestTeammateAndSelfRelationshipsAreIgnored(t *testing.T) {
-	tracker := newSpottedTracker()
-	player := spottedTestEndpoint("player", "T", 1)
-	tracker.observe(testClock(10), player, player, true)
-	tracker.observe(testClock(10), player, spottedTestEndpoint("teammate", "T", 2), true)
-	if got := tracker.takeTransitions(); len(got) != 0 {
-		t.Fatalf("recorded self or teammate spotted edge: %+v", got)
+func TestUnchangedCallbackDoesNotTransition(t *testing.T) {
+	s := newSpottedTracker("match", 1)
+	s.observe(spotClock(1), "target", []string{"a"}, false)
+	transitions(s)
+	s.observe(spotClock(2), "target", []string{"a"}, false)
+	if got := transitions(s); len(got) != 0 {
+		t.Fatal(got)
 	}
 }
-
-func TestDeathCreatesRoleSpecificSyntheticClose(t *testing.T) {
-	tracker := newSpottedTracker()
-	observer, target := spottedTestEndpoint("observer", "T", 1), spottedTestEndpoint("target", "CT", 2)
-	tracker.observe(testClock(10), observer, target, true)
-	tracker.closePlayer(testClock(11), "observer")
-	got := tracker.takeTransitions()
-	if len(got) != 2 || !got[1].Synthetic || got[1].Reason != "observerDeath" || got[1].Spotted {
-		t.Fatalf("observer death close invalid: %+v", got)
-	}
-
-	tracker.observe(testClock(20), observer, target, true)
-	tracker.closePlayer(testClock(21), "target")
-	got = tracker.takeTransitions()
-	if len(got) != 2 || got[1].Reason != "targetDeath" {
-		t.Fatalf("target death close invalid: %+v", got)
+func TestNewRoundDoesNotInheritState(t *testing.T) {
+	a := newSpottedTracker("match", 1)
+	a.observe(spotClock(1), "target", []string{"a"}, false)
+	transitions(a)
+	b := newSpottedTracker("match", 2)
+	b.observe(spotClock(2), "target", []string{"a"}, false)
+	got := transitions(b)
+	if len(got) != 1 || len(got[0].PreviousSpotterIDs) != 0 {
+		t.Fatalf("round inherited: %+v", got)
 	}
 }
-
-func TestRoundEndClosesEdgesAndNewRoundDoesNotInherit(t *testing.T) {
-	tracker := newSpottedTracker()
-	tracker.observe(testClock(10), spottedTestEndpoint("observer", "T", 1), spottedTestEndpoint("target", "CT", 2), true)
-	tracker.closeAll(testClock(20), "roundEnd")
-	got := tracker.takeTransitions()
-	if len(got) != 2 || got[1].Reason != "roundEnd" || !got[1].Synthetic {
-		t.Fatalf("round close invalid: %+v", got)
-	}
-	newRound := newSpottedTracker()
-	newRound.observe(testClock(30), spottedTestEndpoint("observer", "CT", 1), spottedTestEndpoint("target", "T", 2), false)
-	if got := newRound.takeTransitions(); len(got) != 0 {
-		t.Fatalf("new round inherited edge: %+v", got)
+func TestRoundEndAndEOFFlush(t *testing.T) {
+	for _, reason := range []string{"roundEnd", "eof"} {
+		s := newSpottedTracker("match", 1)
+		s.observe(spotClock(1), "target", []string{"a"}, false)
+		s.flush(reason)
+		if len(s.takeTransitions()) != 1 {
+			t.Fatalf("%s lost pending", reason)
+		}
 	}
 }
-
-func TestSyntheticCloseOrderIsDeterministic(t *testing.T) {
-	tracker := newSpottedTracker()
-	target := spottedTestEndpoint("target", "CT", 3)
-	tracker.observe(testClock(10), spottedTestEndpoint("observer-b", "T", 2), target, true)
-	tracker.observe(testClock(10), spottedTestEndpoint("observer-a", "T", 1), target, true)
-	tracker.takeTransitions()
-	tracker.closeAll(testClock(20), "roundEnd")
-	got := tracker.takeTransitions()
-	if len(got) != 2 || got[0].ObserverID != "observer-a" || got[1].ObserverID != "observer-b" {
-		t.Fatalf("synthetic close order is unstable: %+v", got)
+func TestMissingIDAndSameTeamArePreservedAsWarnings(t *testing.T) {
+	s := newSpottedTracker("match", 1)
+	s.observe(spotClock(1), "", nil, false)
+	s.observe(spotClock(2), "target", []string{"teammate"}, true)
+	got := transitions(s)
+	if len(got) != 1 || got[0].CurrentSpotterIDs[0] != "teammate" || s.stats.missingID != 1 || s.stats.sameTeam != 1 || len(s.warnings) != 2 {
+		t.Fatalf("unexpected: %+v %+v", got, s.stats)
 	}
 }
-
-func TestSideSwapStillRecordsOnlyCurrentEnemies(t *testing.T) {
-	tracker := newSpottedTracker()
-	observer := spottedTestEndpoint("observer", "CT", 1)
-	target := spottedTestEndpoint("target", "T", 2)
-	teammate := spottedTestEndpoint("teammate", "CT", 3)
-	tracker.observe(testClock(30), observer, target, true)
-	tracker.observe(testClock(30), observer, teammate, true)
-	got := tracker.takeTransitions()
-	if len(got) != 1 || got[0].ObserverID != "observer" || got[0].TargetID != "target" {
-		t.Fatalf("side-swap enemy filtering invalid: %+v", got)
+func TestOrderingEventIDAndJSONAreDeterministic(t *testing.T) {
+	build := func(ids []string) model.EngineSpottedTransition {
+		s := newSpottedTracker("hash", 7)
+		s.observe(spotClock(42), "target", ids, false)
+		return transitions(s)[0]
+	}
+	a, b := build([]string{"z", "a", "a"}), build([]string{"a", "z"})
+	if !reflect.DeepEqual(a, b) || a.EventID != "engine-spotted:hash:r007:t42:ptarget" {
+		t.Fatalf("unstable: %+v %+v", a, b)
+	}
+	data, err := json.Marshal(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded model.EngineSpottedTransition
+	if json.Unmarshal(data, &decoded) != nil || decoded.EvidenceKind != "engine_spotted_radar" {
+		t.Fatal(string(data))
 	}
 }
-
-func TestEndFrameClosesDisconnectEntityAndTeamChanges(t *testing.T) {
-	tests := []struct {
-		name   string
-		mutate func(map[string]spottedEndpoint)
-		reason string
-	}{
-		{name: "disconnect", mutate: func(values map[string]spottedEndpoint) {
-			endpoint := values["observer"]
-			endpoint.Connected = false
-			values["observer"] = endpoint
-		}, reason: "disconnect"},
-		{name: "entity unavailable", mutate: func(values map[string]spottedEndpoint) {
-			endpoint := values["target"]
-			endpoint.EntityAvailable = false
-			values["target"] = endpoint
-		}, reason: "entityUnavailable"},
-		{name: "team changed", mutate: func(values map[string]spottedEndpoint) {
-			endpoint := values["target"]
-			endpoint.Team = "T"
-			values["target"] = endpoint
-		}, reason: "teamChanged"},
+func TestTransitionSnapshotsAreSortedAndSerialized(t *testing.T) {
+	s := newSpottedTracker("hash", 1)
+	s.observeWithSnapshots(spotClock(42), "target", []string{"observer"}, false, []model.EngineSpottedPlayerSnapshot{{PlayerID: "target", Position: model.Vec3{X: 2}, Alive: true}, {PlayerID: "observer", Position: model.Vec3{X: 1}, EyePosition: &model.Vec3{Z: 64}, Yaw: 90, Pitch: -2, Alive: true, Crouching: true}})
+	got := transitions(s)[0]
+	if len(got.PlayerSnapshots) != 2 || got.PlayerSnapshots[0].PlayerID != "observer" || got.PlayerSnapshots[0].EyePosition == nil || got.PlayerSnapshots[0].EyePosition.Z != 64 {
+		t.Fatalf("unexpected snapshots: %+v", got.PlayerSnapshots)
 	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			tracker := newSpottedTracker()
-			observer, target := spottedTestEndpoint("observer", "T", 1), spottedTestEndpoint("target", "CT", 2)
-			tracker.observe(testClock(10), observer, target, true)
-			tracker.beginFrame()
-			endpoints := map[string]spottedEndpoint{"observer": observer, "target": target}
-			test.mutate(endpoints)
-			tracker.endFrame(testClock(11), endpoints)
-			got := tracker.takeTransitions()
-			if len(got) != 2 || got[1].Reason != test.reason {
-				t.Fatalf("close reason = %+v, want %s", got, test.reason)
-			}
-		})
+	data, err := json.Marshal(got)
+	if err != nil || !strings.Contains(string(data), `"playerSnapshots"`) || !strings.Contains(string(data), `"crouching":true`) {
+		t.Fatalf("snapshot JSON missing: %s %v", data, err)
 	}
 }
-
-func TestEntityRebuildClosesThenReopensDeterministically(t *testing.T) {
-	tracker := newSpottedTracker()
-	observer, target := spottedTestEndpoint("observer", "T", 1), spottedTestEndpoint("target", "CT", 2)
-	tracker.observe(testClock(10), observer, target, true)
-	target.EntityID = 9
-	tracker.observe(testClock(11), observer, target, true)
-	got := tracker.takeTransitions()
-	if len(got) != 3 || got[1].Reason != "entityUnavailable" || !got[2].Spotted {
-		t.Fatalf("entity rebuild transitions invalid: %+v", got)
+func TestTickRegressionWarnsAndCannotOverwrite(t *testing.T) {
+	s := newSpottedTracker("match", 1)
+	s.observe(spotClock(10), "target", []string{"a"}, false)
+	s.observe(spotClock(9), "target", []string{"b"}, false)
+	got := transitions(s)
+	if len(got) != 1 || got[0].CurrentSpotterIDs[0] != "a" || s.stats.tickRegressions != 1 || !strings.Contains(s.warnings[0], "regressed") {
+		t.Fatalf("unexpected: %+v", got)
 	}
 }
-
 func TestSafeIsSpottedByRejectsNilAndInvalidEntities(t *testing.T) {
 	if spotted, ok := safeIsSpottedBy(nil, nil); spotted || ok {
-		t.Fatalf("nil players returned spotted=%v ok=%v", spotted, ok)
+		t.Fatal("nil accepted")
 	}
 	if spotted, ok := safeIsSpottedBy(&common.Player{}, &common.Player{EntityID: 0}); spotted || ok {
-		t.Fatalf("invalid entities returned spotted=%v ok=%v", spotted, ok)
+		t.Fatal("invalid accepted")
 	}
 }
-
-func TestEyePositionSerializesWithoutReplacingFootPosition(t *testing.T) {
-	eye := model.Vec3{X: 1, Y: 2, Z: 70}
-	state := model.PlayerState{Position: model.Vec3{X: 1, Y: 2, Z: 6}, EyePosition: &eye}
-	if state.Position.Z != 6 || state.EyePosition == nil || state.EyePosition.Z != 70 {
-		t.Fatalf("foot/eye positions were not kept separately: %+v", state)
+func TestCapabilityUnavailableAndAvailable(t *testing.T) {
+	c := collector{match: model.MatchData{Capabilities: model.MatchCapabilities{EngineSpotted: model.EngineSpottedCapability{Source: "unavailable", Semantics: "engine_spotted_radar"}}}}
+	c.finalizeSpottedTracker()
+	if c.match.Capabilities.EngineSpotted.TransitionsAvailable {
+		t.Fatal("missing callbacks became available")
 	}
-}
-
-func spottedTestEndpoint(id, team string, entityID int) spottedEndpoint {
-	return spottedEndpoint{ID: id, Team: team, EntityID: entityID, Connected: true, Alive: true, EntityAvailable: true}
+	r := model.RoundData{}
+	c.current = &r
+	c.spotted = newSpottedTracker("m", 1)
+	c.spotted.observe(spotClock(1), "target", []string{"a", "b"}, false)
+	c.finalizeSpottedTracker()
+	cap := c.match.Capabilities.EngineSpotted
+	if !cap.PlayerSpottersChangedObserved || !cap.TransitionsAvailable || !cap.MultiSpotterObserved || cap.RawCallbackCount != 1 || cap.TransitionCount != 1 {
+		t.Fatalf("bad capability: %+v", cap)
+	}
 }

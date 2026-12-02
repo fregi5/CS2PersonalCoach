@@ -3,6 +3,9 @@ import type { AuditoryContactState } from "../sound/model.ts";
 
 export type InformationSource =
   | "spotted"
+  | "engine_spotted_radar"
+  | "direct_visual_candidate"
+  | "last_known"
   | "damage_received"
   | "damage_dealt"
   | "weapon_fire"
@@ -26,11 +29,28 @@ export interface InformationEvidence {
   confidence: number;
   sourceEventIds: string[];
   unavailableContext: string[];
+  /** Opens/closes a current information source. Historical event evidence omits this. */
+  active?: boolean;
+}
+
+export type KnownEnemyStatus = "current_engine_spotted" | "current_direct_visual_candidate" | "current_multiple_sources" | "last_known" | "unknown" | "evidence_unavailable";
+
+export interface InformationCapability {
+  engineSpottedAvailable: boolean;
+  directVisualEvaluationAvailable: boolean;
+  mapGeometryAvailable: boolean;
+  smokeEvaluationAvailable: boolean;
+  flashEvaluationAvailable: boolean;
 }
 
 export interface KnownEnemyState {
   enemyPlayerId: string;
-  lastKnownTick: number;
+  status: KnownEnemyStatus;
+  position?: Vec3;
+  acquiredTick?: number;
+  lastUpdatedTick?: number;
+  activeSources: InformationSource[];
+  lastKnownTick?: number;
   lastKnownAreaId?: string;
   lastKnownPosition?: Vec3;
   source: "spotted" | "damage_received" | "damage_dealt" | "teammate_inferred";
@@ -47,6 +67,8 @@ export interface PlayerInformationState {
   roundNumber: number;
   observerPlayerId: string;
   observerTeamId: string;
+  capability: InformationCapability;
+  enemies: KnownEnemyState[];
   knownEnemies: KnownEnemyState[];
   unknownEnemyIds: string[];
   auditoryContacts: AuditoryContactState[];

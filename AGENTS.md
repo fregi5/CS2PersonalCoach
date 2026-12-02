@@ -1,328 +1,401 @@
-# Tactical FPS Coach - Codex Handoff
+# Tactical FPS Coach Agent - Codex Handoff
 
 ## Product Goal
 
-Build an evidence-first replay analysis and coaching platform for round-based
-tactical FPS games.
+Build an evidence-first tactical intelligence agent for round-based tactical FPS games.
 
-The first supported game is CS2. The long-term architecture should support
-other games through adapters, including Valorant if a legal and technically
-supported replay-data path becomes available.
+The first supported game is CS2.
 
-This is not only a 2D demo viewer. The product should explain why a round was
-won or lost and help average players turn replay data into actionable advice.
+This is not only a 2D demo viewer. The final goal is to build an AI tactical coach that can understand game situations, reason about decisions, compare with tactical knowledge, and provide evidence-backed recommendations.
 
-Core product outcomes:
+Core outcomes:
 
-- Per-round 2D routes and playback
-- Position heatmaps
-- Utility trajectories and timing
-- Damage, health, economy, and equipment timelines
-- Tradeability, team synchronization, sightline, and decision analysis
-- Player-centric replay based on what the selected player could know
-- Evidence-backed coaching reports generated through interchangeable LLMs
-- Shared PC and mobile data through a common backend
+- Per-round 2D replay and playback
+- Player-centric information replay
+- Map control and information advantage analysis
+- Utility timing analysis
+- Tactical decision evaluation
+- Evidence-backed coaching reports
+- Agent reasoning through game-analysis tools
+
+---
 
 ## Product Principle
 
 LLMs explain verified findings. They must not invent match facts.
 
-Every coaching conclusion should reference structured evidence such as:
+Architecture principle:
 
-- In-game tick and round number
-- Player IDs and positions
-- Timing windows and distances
-- Visibility or information state
-- Damage, utility, weapon, or objective events
-- Confidence and unavailable context
-
-Deterministic analyzers establish facts. Agent tools expose those facts. LLMs
-turn them into understandable coaching language.
-
-## Current Architecture
-
-```text
-CS2 .dem
-  -> Go demo parser (demoinfocs-golang)
-  -> canonical match JSON
-  -> TypeScript deterministic analyzers
-  -> evidence-backed findings
-  -> agent tools
-  -> selectable LLM provider
-  -> Web / PC / mobile clients
+```
+Raw Demo Data
+      |
+      v
+Deterministic Analysis
+      |
+      v
+Evidence
+      |
+      v
+Agent Tools
+      |
+      v
+LLM Reasoning
+      |
+      v
+Coaching Recommendation
 ```
 
-The Go parser is isolated from the game-neutral TypeScript analysis layer.
-Future game adapters should produce the same canonical model where possible and
-use game-specific extensions where necessary.
+Every recommendation must reference evidence:
 
-## Implemented Code
+- Tick and round
+- Player IDs
+- Positions
+- Timing windows
+- Visibility state
+- Information state
+- Damage events
+- Utility events
+- Economy state
 
-### TypeScript domain and analysis
+---
 
-- `src/domain/model.ts`
-  - Match, round, player, state, and event contracts
-  - Supports CS2 and future Valorant adapters
-  - Contains 3D position, view angles, health, armor, weapon, flash, movement,
-    economy, damage, kill, utility, objective, weapon-fire, and flash types
-- `src/analysis/tradeability.ts`
-  - First deterministic analyzer
-  - Reports a first death outside the configured trade-distance threshold
-  - Emits tick, player IDs, distance, and threshold as evidence
-- `src/agent/tools.ts`
-  - Generic `AgentTool<TInput, TOutput>` contract
-  - Exposes `analyze_round`
+## Agent Architecture Vision
 
-### Go CS2 parser
+The system should evolve from fixed workflows into a tactical reasoning agent.
 
-- `services/demo-parser-go/go.mod`
-  - Go 1.24 module
-  - Pins `github.com/markus-wa/demoinfocs-golang/v5 v5.2.0`
-- `services/demo-parser-go/cmd/demoparser/main.go`
-  - CLI entry point
-  - Accepts input demo, output JSON, map ID, sampling interval, and pretty JSON
-- `services/demo-parser-go/internal/demoparser/parser.go`
-  - Splits rounds with `RoundStart` and `RoundEnd`
-  - Samples player state from `FrameDone`
-  - Captures damage, kill, weapon fire, flash, grenade projectile, and bomb events
-  - Ignores warmup rounds
-  - Handles nil players and world damage defensively
-- `services/demo-parser-go/internal/model/model.go`
-  - JSON DTOs matching the TypeScript domain contract
+Workflow:
 
-### Tests
-
-- `test/tradeability.test.ts`
-  - Tests first-death tradeability behavior
-- `test/parser-contract.test.ts`
-  - Checks representative Go JSON fields against the TypeScript contract
-- `test/fixtures/parsed-match.json`
-  - Representative parser output
-
-Run TypeScript tests:
-
-```bash
-npm test
+```
+Event
+ |
+ v
+Fixed Analyzer
+ |
+ v
+Report
 ```
 
-At handoff, all three Node tests pass.
+Agent:
 
-## Parse Command
-
-Install Go 1.24 or newer, then run:
-
-```bash
-cd services/demo-parser-go
-go mod download
-go run ./cmd/demoparser \
-  -input /path/to/match.dem \
-  -output /path/to/match.json \
-  -map de_mirage \
-  -sample-ms 200 \
-  -pretty
+```
+Player Question
+ |
+ v
+Tactical Agent
+ |
+ v
+Determine Required Evidence
+ |
+ v
+Select Tools
+ |
+ v
+Observe Results
+ |
+ v
+Update Hypothesis
+ |
+ v
+Generate Recommendation
 ```
 
-Player states are sampled, but tactical events retain their original in-game
-ticks. The default sample interval is 200 ms.
+Agent loop:
 
-## Verification Status
-
-The previous execution environment had Node 24 but no Go compiler and no real
-CS2 `.dem` file.
-
-Therefore:
-
-- TypeScript tests were executed and passed.
-- The Go code was written against the official demoinfocs-golang v5.2.0 API.
-- The Go module has not yet been compiled locally.
-- A real demo has not yet been parsed.
-- `go.sum` has not yet been generated.
-
-The first VSCode task must be to compile the Go service and fix any API or
-formatting issue revealed by the real toolchain. Do not assume the parser is
-production-ready until this succeeds.
-
-## Immediate Next Tasks
-
-1. Install or confirm Go 1.24+.
-2. Run `go mod tidy`, `gofmt`, and `go test ./...` in
-   `services/demo-parser-go`.
-3. Run `go build ./cmd/demoparser`.
-4. Parse one real CS2 demo with `-pretty` enabled.
-5. Inspect round count, player IDs, states, event ticks, positions, and file size.
-6. Add Go unit tests around collector helpers and malformed input handling.
-7. Load the generated JSON in the TypeScript analyzer.
-8. Replace hard-coded test data with a sanitized real-demo fixture where safe.
-
-## Player-Centric Replay Direction
-
-The user wants to select a player and judge decisions from that player's actual
-information, view direction, and route instead of only using an omniscient view.
-
-The replay should eventually have two modes:
-
-- Omniscient: all players, routes, utility, and events
-- Player POV information mode: only information the selected player could know
-
-The player-centric model should distinguish:
-
-- `spotted`: CS2 spotted/radar information
-- `inFov`: target lies inside the observer's view cone
-- `lineOfSight`: map geometry does not block the target
-- `blockedBySmoke`: an active smoke blocks the sightline
-- `perceivable`: combined result after flash, smoke, FOV, and geometry
-- `lastKnownPosition`: last valid information and its source
-
-Do not treat `Player.IsSpottedBy()` as true line of sight. The library explicitly
-documents it as spotted/radar state, not FOV or ray casting.
-
-Suggested future contract:
-
-```ts
-interface PlayerPerceptionState {
-  tick: number;
-  playerId: string;
-  visibleEnemyIds: string[];
-  spottedEnemyIds: string[];
-  audibleEnemyIds: string[];
-  lastKnownEnemies: Array<{
-    playerId: string;
-    position: Vec3;
-    lastKnownTick: number;
-    source: "vision" | "radar" | "sound" | "teammate";
-  }>;
-}
+```
+Think
+Select Tool
+Observe Evidence
+Update Reasoning
+Answer
 ```
 
-## Flash State
+---
 
-Current parsing already stores:
+## System Architecture
 
-- `PlayerState.flashedMs`: remaining flash duration at a sampled state
-- `FlashEvent.attackerId`: player who threw the flash
-- `FlashEvent.victimId`: flashed player
-- `FlashEvent.durationMs`: flash duration
+```
+CS2 Demo
 
-Consider adding `flashSourceId` and `flashProjectileId` to sampled perception
-state so the frontend does not need to repeatedly correlate events.
+ -> Go Demo Parser
+    (demoinfocs-golang)
 
-## Visibility Work Required
+ -> Canonical Match Model
 
-Exact player visibility is not directly available from the demo alone.
+ -> Deterministic Analysis Layer
 
-Required stages:
+ -> Agent Tool Layer
 
-1. Record the spotted relationship matrix with `IsSpottedBy` / `HasSpotted`.
-2. Generate a basic FOV cone from position, yaw, pitch, and scoped state.
-3. Record smoke start, active area, and expiration events.
-4. Obtain CS2 map metadata and collision geometry.
-5. Transform world coordinates to radar coordinates.
-6. Ray cast from observer eye position to multiple target body points.
-7. Intersect sightlines with walls, doors, and active smoke volumes.
-8. Combine visibility with flash state into a confidence-aware perception model.
+ -> Tactical Agent
 
-Do not label a player decision as definitively wrong when team voice, planned
-roles, or tactical intent are unavailable. Findings should include confidence
-and missing context.
+ -> LLM Provider
 
-## Analysis Roadmap
+ -> Client
+```
 
-After real parsing and visibility foundations, prioritize analyzers that can be
-supported by reliable evidence:
+The parser only provides reliable game facts.
 
-1. First death and tradeability
-2. Entry/trader synchronization and spacing
-3. Utility timing relative to team movement
-4. Man-advantage conversion and unnecessary risk
-5. Route exposure to multiple angles
-6. Angle-clearing order and missed high-risk positions
-7. Reaction time from first perceivable tick to action
-8. Rotation timing based on available information
-9. Crossfire and defensive sightline quality
-10. Repeated player tendencies across matches
+---
 
-For each round, surface one primary issue and at most two secondary issues.
+## Agent Perception Layer
 
-## UI Direction
+Raw demo data is not enough for reasoning.
 
-Build the usable replay tool as the first screen, not a marketing landing page.
+The perception layer creates a game world model.
 
-Expected first replay screen:
+Includes:
 
-- Map canvas with player markers, direction, routes, and utility
-- Round selector and scrubber timeline
-- Play, pause, speed, and step controls
-- Player selector and omniscient/player-POV toggle
-- Event markers for kills, damage, utility, and bomb actions
-- Analysis panel with evidence-linked findings
-- Clicking a finding jumps to the relevant tick
+### Player Information State
 
-Start as a responsive Web application so PC and mobile share the same backend
-and data model. Desktop packaging can be added later with Tauri or Electron.
+Represents what a player actually knows.
 
-### Replay UI Development Diagnostics
+Includes:
 
-The following Replay UI features are development and map-authoring aids, not
-end-user product features:
+- Visible enemies
+- Spotted enemies
+- Last known positions
+- Sound evidence
+- Teammate information
+- Information confidence
 
-- Tactical-area identification/debug panel
-- Clickable coordinate probe and coordinate-copy controls
-- Tactical-area polygon outlines, overlap highlighting, and unmatched markers
-- Replay rendering/performance diagnostics
+Important:
 
-Keep these tools behind the build tool's development guard
-(`import.meta.env.DEV`) and, where applicable, disabled by default behind an
-explicit debug toggle. Production builds must not render visible entry points,
-panels, polygon overlays, coordinate probes, or performance diagnostics for
-these tools. The omniscient user replay should show replay facts without map
-authoring/debug decoration.
+```
+Engine Spotted != True Visibility
+```
 
-A URL served by the Vite development server (for example,
-`http://127.0.0.1:5173/?bundle=/@fs/...`) is a developer/test view. The `/@fs/`
-bundle path is also a Vite-only local filesystem mechanism and is not an
-end-user deployment URL. Validate the user-facing view through a production
-build (`npm run build`) served from `dist/web` with a deployable bundle URL.
+---
 
-## Important Engineering Constraints
+### Visibility Model
 
-- Keep raw parsing facts separate from inferred tactical findings.
-- Preserve original in-game ticks for all events.
-- Sampling is acceptable for playback state but not for event timing.
-- Avoid sending full raw demo data to an LLM.
-- Keep LLM providers behind one adapter interface.
-- Bind every generated coaching statement to evidence IDs.
-- Use stable team IDs separately from current T/CT side.
-- Treat parser warnings and partially corrupt demos as expected input cases.
-- Large matches should be split by round for browser delivery.
-- Keep a higher-fidelity server representation for analysis and a compact view
-  model for browser playback.
+Future calculation:
 
-## Information and Auditory Engine Status
+```
+FOV
++
+Line Of Sight
++
+Map Geometry
++
+Smoke
++
+Flash
+=
+Perceived Enemy State
+```
 
-- `src/information/` implements observer-scoped spotted/damage evidence,
-  last-known enemy state, direct-vs-possible-team knowledge, and a
-  player-information replay scene. It never reads future ticks or exposes live
-  enemy world truth in the normal information scene.
-- `src/sound/` implements Sound Engine v0 as separate emission, XY reception,
-  noticeability, and anonymous auditory-evidence layers.
-- Canonical sound emissions may contain emitter identity and exact XYZ for
-  deterministic server analysis. Public `auditory/round-NNN.json` files must
-  exclude both.
-- Sound radii and noticeability weights outside engine-provided `PlayerSound`
-  radius are versioned provisional configuration, not official CS2 constants.
-- The verified demo yielded 1,089 `Footstep` callbacks and zero `PlayerSound`
-  callbacks, so engine-radius coverage and callback correlation remain
-  unverified for real data.
-- Player-information, auditory, polygon, coordinate-probe, and world-truth
-  comparison controls remain development diagnostics. Omniscient replay must
-  continue to render canonical/bundle facts without residual last-known marks.
+---
 
-## Known Provisional Choices
+### Map Control Model
 
-- The current trade-distance threshold of 900 game units is only an MVP value.
-- `maxStateAgeTicks` is currently 16 and assumes approximately 200 ms sampling
-  on a 64-tick match.
-- Map ID is passed through `-map`; automatic map extraction is not implemented.
-- Radar transforms, map assets, geometry, smoke volumes, and LOS are not yet
-  implemented.
-- No LLM provider is connected yet. Only the agent tool boundary exists.
+The Agent must understand territory and information control.
+
+Used for:
+
+- Attack decisions
+- Defensive decisions
+- Rotation analysis
+- Information advantage
+
+---
+
+### Auditory Model
+
+Sound is information.
+
+```
+Sound Emission
+      |
+      v
+Reception
+      |
+      v
+Noticeability
+      |
+      v
+Auditory Evidence
+```
+
+---
+
+## Agent Tool Layer
+
+The Agent should not directly access raw demo JSON.
+
+It uses tools.
+
+Examples:
+
+### Game Understanding Tools
+
+```
+get_round_state()
+
+get_player_information_state()
+
+analyze_map_control()
+
+analyze_utility_usage()
+
+analyze_tradeability()
+
+analyze_timing_window()
+```
+
+### Tactical Evaluation Tools
+
+```
+evaluate_position()
+
+evaluate_aggression()
+
+evaluate_rotation()
+
+evaluate_execute_quality()
+
+evaluate_advantage_conversion()
+```
+
+### Knowledge Tools
+
+```
+search_professional_cases()
+
+retrieve_similar_rounds()
+
+compare_player_patterns()
+```
+
+---
+
+## Tactical Knowledge Base (RAG)
+
+RAG stores structured tactical cases, not raw demos.
+
+Example:
+
+```
+Situation:
+Mirage T side
+5v4
+30 seconds
+Mid control
+
+Decision:
+Slow down before execute
+
+Reason:
+Maintain pressure and prevent CT information recovery
+```
+
+The knowledge base provides:
+
+- Professional examples
+- High-level decisions
+- Similar tactical situations
+
+---
+
+## Development Roadmap
+
+### Phase 1: Game Understanding
+
+Goal:
+Understand what happened.
+
+- Parser
+- Canonical model
+- Replay
+- Basic analyzers
+
+### Phase 2: Information System
+
+Goal:
+Understand what each player knew.
+
+- Visibility
+- Sound
+- Last known position
+- Map control
+
+### Phase 3: Tactical Analysis
+
+Goal:
+Understand why decisions succeeded or failed.
+
+- Tradeability
+- Utility timing
+- Advantage conversion
+- Aggression evaluation
+- Rotation decisions
+
+### Phase 4: Tactical Knowledge Base
+
+Goal:
+Learn from strong players.
+
+Sources:
+
+- Professional demos
+- High-level matchmaking demos
+- Player history
+
+### Phase 5: Tactical Agent
+
+Goal:
+Answer open tactical questions.
+
+The Agent:
+
+1. Creates hypotheses
+2. Selects tools
+3. Retrieves cases
+4. Evaluates evidence
+5. Generates coaching
+
+---
+
+## Current Development Priority
+
+Do NOT connect LLM first.
+
+Priority:
+
+1. Complete Information System
+2. Complete Map Control Model
+3. Complete Tactical Analysis Tools
+4. Build Tactical Knowledge Dataset
+5. Implement Agent reasoning loop
+6. Add RAG retrieval
+
+Core principle:
+
+```
+Evidence
+   |
+   v
+Analysis
+   |
+   v
+Reasoning
+   |
+   v
+Recommendation
+```
+
+---
+
+## Project Tactical Terminology
+
+### 究极劣势枪位
+
+在本项目中，近大远小就是“究极劣势枪位”。它描述因双方与掩体边缘的距离和观察点关系形成的对枪劣势：优势方能够更早看到劣势方模型。
+
+确定性检测必须保留双方射线、观察点、目标点、Tick、位置和校验状态。单纯的 `all_blocked`、Engine Spotted、烟雾场景或未经校准的采样结果不能独立触发该标签。
+
+默认解决方案按优先级为：
+
+- 不选择这个点位对枪；
+- 必须通过或对枪时，满速横拉，缩短自己处于单向暴露窗口的时间；或
+- 使用有效闪光迫使优势枪位失去稳定架枪条件后再通过。
+
+具体报告仍需结合闪光是否生效、横拉路径、武器、队友补枪和当时信息状态提供证据，不能假设玩家已经执行了这些动作。

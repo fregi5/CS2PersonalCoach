@@ -141,8 +141,16 @@ export interface RawEngineSpottedTransition {
   observerTeamId?: string;
   targetTeamId?: string;
   targetWorld?: Vec3;
+  observerWorld?: Vec3;
+  observerEyePosition?: Vec3;
+  targetEyePosition?: Vec3;
+  observerYaw?: number;
+  observerPitch?: number;
+  observerCrouching?: boolean;
+  targetCrouching?: boolean;
   spotted: boolean;
-  source: "engineSpotted";
+  source: "engineSpotted" | "player_spotters_changed";
+  sourceEventId?: string;
   synthetic?: boolean;
   reason?: string;
 }

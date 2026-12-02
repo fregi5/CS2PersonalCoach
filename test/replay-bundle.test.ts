@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -27,8 +27,8 @@ function round(number: number, status: RoundData["status"]): RoundData {
       { type: "damage", tick: 121, demoFrame: 31, demoTimeMs: 1_210, attackerId: "world", victimId: "z-player", amount: 10 },
       { type: "elimination", tick: 122, demoFrame: 32, demoTimeMs: 1_220, attackerId: "a-player", victimId: "z-player", position: { x: 100, y: 300, z: 10 }, weapon: "AK-47" },
     ], engineSpottedTransitions: [
-      { tick: 123, demoFrame: 33, demoTimeMs: 1_230, observerId: "a-player", targetId: "z-player", spotted: true, source: "engineSpotted" },
-      { tick: 124, demoFrame: 34, demoTimeMs: 1_240, observerId: "a-player", targetId: "z-player", spotted: false, source: "engineSpotted", synthetic: true, reason: "targetDeath" },
+      { tick: 123, demoFrame: 33, demoTimeMs: 1_230, eventId: `engine-spotted:match:r${number}:t123:pz-player`, roundNumber: number, spottedPlayerId: "z-player", previousSpotterIds: [], currentSpotterIds: ["a-player"], addedSpotterIds: ["a-player"], removedSpotterIds: [], rawCallbackCount: 1, source: "player_spotters_changed", evidenceKind: "engine_spotted_radar", confidence: 1, unavailableContext: ["field_of_view"], playerSnapshots:[{playerId:"a-player",position:{x:1,y:2,z:3},eyePosition:{x:1,y:2,z:67},yaw:15,pitch:-3,alive:true,crouching:false},{playerId:"z-player",position:{x:100,y:300,z:10},eyePosition:{x:100,y:300,z:74},yaw:180,pitch:0,alive:true,crouching:true}] },
+      { tick: 124, demoFrame: 34, demoTimeMs: 1_240, eventId: `engine-spotted:match:r${number}:t124:pz-player`, roundNumber: number, spottedPlayerId: "z-player", previousSpotterIds: ["a-player"], currentSpotterIds: [], addedSpotterIds: [], removedSpotterIds: ["a-player"], rawCallbackCount: 2, source: "player_spotters_changed", evidenceKind: "engine_spotted_radar", confidence: 1, unavailableContext: ["field_of_view"] },
     ], soundEmissions: [{
       eventId: `sound:r${number}:t125:footstep:0`, tick: 125, demoFrame: 35, demoTimeMs: 1_250, roundNumber: number,
       emitterPlayerId: "z-player", emitterTeamId: "3", position: { x: 100, y: 300, z: 10 },
@@ -48,7 +48,7 @@ function match(mapId = "de_test"): MatchData {
       supplementalFireEventCount: 0, deduplicatedFireEventCount: 0, engineSpottedTransitionCount: 6,
       engineSpottedSyntheticCount: 3, engineSpottedReadFailureCount: 0, eyePositionStateCount: 0,
       eyePositionUnavailableCount: 6, anomalies: [] }, capabilities: {
-        engineSpotted: { status: "available", precision: "per-frame", source: "demoinfocs:IsSpottedBy" },
+        engineSpotted: { playerSpottersChangedObserved: true, transitionsAvailable: true, multiSpotterObserved: false, emptySetTransitionsObserved: true, rawCallbackCount: 6, transitionCount: 6, source: "player_spotters_changed", semantics: "engine_spotted_radar" },
       } };
 }
 
@@ -115,6 +115,12 @@ test("rounds are split into one file each", async () => {
   for (const number of [1, 2, 3]) assert.equal(JSON.parse(await readFile(join(output, `rounds/round-00${number}.json`), "utf8")).roundNumber, number);
 });
 
+test("browser replay bundle never contains source glTF or BIN assets", async () => {
+  const { output } = await fixtureBundle();
+  const files = await readdir(output, { recursive: true });
+  assert.equal(files.some(file => /\.(?:gltf|glb|bin)$/i.test(file)), false);
+});
+
 test("event tick, demoFrame, and demoTimeMs are unchanged", () => {
   const players: ReplayPlayer[] = [{ slot: 0, id: "a-player", name: "Alpha", teamId: "2" }, { slot: 1, id: "z-player", name: "Zulu", teamId: "3" }];
   const event = buildRound(round(1, "official"), players, map).events[0];
@@ -163,7 +169,9 @@ test("canonical engineSpotted transitions are retained in raw-perception sidecar
   const sidecar = JSON.parse(await readFile(join(output, "raw-perception/round-001.json"), "utf8"));
   assert.equal(sidecar.capabilities.engineSpotted, "available"); assert.equal(sidecar.capabilities.lineOfSight, "unavailable");
   assert.equal(sidecar.spottedTransitions.length, 2); assert.deepEqual(sidecar.spottedTransitions[0], {
-    tick: 123, demoFrame: 33, demoTimeMs: 1230, spotted: true, source: "engineSpotted", observerSlot: 0, targetSlot: 1,
+    tick: 123, demoFrame: 33, demoTimeMs: 1230, spotted: true, source: "player_spotters_changed", sourceEventId: "engine-spotted:match:r1:t123:pz-player", observerSlot: 0, targetSlot: 1,
+    observerWorld:{x:1,y:2,z:3},observerEyePosition:{x:1,y:2,z:67},observerYaw:15,observerPitch:-3,observerCrouching:false,
+    targetWorld:{x:100,y:300,z:10},targetEyePosition:{x:100,y:300,z:74},targetCrouching:true,
   });
   const entry = (result.manifest.rounds as Array<{ rawPerceptionFile: string; engineSpottedTransitionCount: number }>)[0];
   assert.equal(entry.rawPerceptionFile, "raw-perception/round-001.json"); assert.equal(entry.engineSpottedTransitionCount, 2);

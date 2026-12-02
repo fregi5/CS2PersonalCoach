@@ -1,0 +1,14 @@
+[
+  {
+    "id": "through-wall",
+    "from": { "x": 0, "y": 0, "z": 0 },
+    "to": { "x": 10, "y": 0, "z": 0 },
+    "expectedBlocked": true
+  },
+  {
+    "id": "above-wall",
+    "from": { "x": 0, "y": 0, "z": 200 },
+    "to": { "x": 10, "y": 0, "z": 200 },
+    "expectedBlocked": false
+  }
+]

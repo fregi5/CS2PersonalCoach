@@ -13,6 +13,8 @@ export interface InformationMarkerView {
   informationAgeTicks: number;
   confidence: number;
   evidenceIds: string[];
+  status?: string;
+  activeSources?: string[];
 }
 export interface ReplayAuditoryContactView {
   contactId: string; approximateDirectionDegrees?: number; distanceBand?: "near" | "medium" | "far"; possibleAreaIds: string[];
