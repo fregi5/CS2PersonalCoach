@@ -75,6 +75,16 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(len(result["result"]["events"]), 1)
         self.assertTrue(result["result"]["hasMore"])
 
+    def test_flash_and_capability_tools_cross_language(self):
+        names = [d["name"] for d in self.tools.definitions()]
+        self.assertIn("analyze_flash_support", names)
+        self.assertIn("get_analysis_capabilities", names)
+        result = self.tools.invoke("analyze_flash_support", {"roundNumber": 1})
+        self.assertEqual(result["status"], "insufficient_data")
+        self.assertEqual(result["result"]["observation"], "recorded_flashes_found")
+        capabilities = self.tools.invoke("get_analysis_capabilities", {})
+        self.assertEqual(capabilities["result"]["shootingOpportunity"]["status"], "unavailable")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,7 @@
 # CS2 战术复盘助手：技术设计与开发路线
 
+2026-12-02 工具增量：统一工厂现注册 6 个工具。补枪接口 v3 与 get_death_context 已实现；新增 analyze_flash_support 封装既有闪光分析器，提供爆闪窗口/玩家筛选、分页、稳定证据引用及独立的源事件/雷达来源。标签和分数仍为未校准规则结果。新增 get_analysis_capabilities 显式返回当前运行时能力：碰撞资产和校准烟雾计算器未接入，实际射击机会 unavailable/unknown。该查询不生成比赛证据。接口参数与使用限制见 agent_python/README.md 当前工具状态节；Python Prompt 更新为 evidence-investigation-v5。下文路线中的待实现项按此增量修正。
+
 版本：v0.2｜日期：2026-12-01｜状态：工程现状与目标设计
 
 选型更新：Agent 主线迁移至 Python，模型调用、评估、Verifier 与后续训练围绕 Python 核心发展。Go Parser、React UI 和已有 TS 分析器保留。原 TS Runtime 作为兼容参考保留，不再作为新增编排功能的主线。

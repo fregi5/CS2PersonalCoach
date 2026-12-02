@@ -21,8 +21,8 @@ test("tool factory creates a strict model definition from the same schema", () =
     parameters: getRoundContextTool.inputSchema,
     strict: true,
   });
-  assert.equal(foundationalTools.length, 4);
-  assert.deepEqual(foundationalTools.map(tool => tool.name), ["get_round_context", "get_event_timeline", "analyze_tradeability", "get_death_context"]);
+  assert.equal(foundationalTools.length, 6);
+  assert.deepEqual(foundationalTools.map(tool => tool.name), ["get_round_context", "get_event_timeline", "analyze_tradeability", "get_death_context", "analyze_flash_support", "get_analysis_capabilities"]);
 });
 
 test("factory validates unknown input before the handler and returns a traceable error", async () => {

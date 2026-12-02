@@ -4,7 +4,7 @@ import json
 from typing import Protocol
 from .verification import verify_references
 
-PROMPT_VERSION = "evidence-investigation-v4"
+PROMPT_VERSION = "evidence-investigation-v5"
 SYSTEM_PROMPT = (
     "Use tool evidence for match facts; cite round, tick and evidence IDs. "
     "Answer the actual question in the user's language, concisely. "
@@ -16,6 +16,10 @@ SYSTEM_PROMPT = (
     "Use get_death_context for events before/after a death; inspect selection, hasMore and state ages. "
     "Window events may be unrelated; their order alone does not prove causality or a trade. "
     "Attacker state is retrospective world truth, not evidence of what the victim knew. "
+    "Use analyze_flash_support for recorded flash/contact timing; its labels and scores are uncalibrated heuristics, not causal judgments. "
+    "Flash tool windows select pop ticks, not all effects overlapping a window. "
+    "Use get_analysis_capabilities when actual LOS or shooting opportunity is required; "
+    "if evaluators are unavailable, state the limit and stop that branch instead of guessing or repeating calls. "
     "Spotted is not actual visibility; distance does not prove tradeability. "
     "Empty findings do not prove absence of problems. "
     "Event counts and bomb flags describe recorded events only: false means not recorded, "

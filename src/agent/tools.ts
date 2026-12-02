@@ -3,6 +3,10 @@ import { analyzeFlashEffectiveness, buildRoundSceneFeatureV1 } from "../analysis
 import type { Finding, FlashEvaluation, RoundEvent, RoundSceneFeatureV1 } from "../domain/model.ts";
 import { createTool } from "./tool-factory.ts";
 import { getDeathContextTool } from "./death-context.ts";
+import { analyzeFlashSupportTool } from "./flash-tool.ts";
+import { getAnalysisCapabilitiesTool } from "./capability-tool.ts";
+export { analyzeFlashSupportTool } from "./flash-tool.ts";
+export { getAnalysisCapabilitiesTool } from "./capability-tool.ts";
 export { getDeathContextTool } from "./death-context.ts";
 import type { JsonSchema, ToolEvidenceReference } from "./tool-contract.ts";
 
@@ -155,7 +159,7 @@ export const analyzeRoundTool = createTool<{ roundNumber: number }, { findings: 
   },
 });
 
-export const foundationalTools = Object.freeze([getRoundContextTool, getEventTimelineTool, analyzeTradeabilityTool, getDeathContextTool] as const);
+export const foundationalTools = Object.freeze([getRoundContextTool, getEventTimelineTool, analyzeTradeabilityTool, getDeathContextTool, analyzeFlashSupportTool, getAnalysisCapabilitiesTool] as const);
 
 export function rankRoundFindings(findings: Finding[]): Finding[] {
   const severity = { high: 0, medium: 1, low: 2 } as const;

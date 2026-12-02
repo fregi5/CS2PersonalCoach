@@ -1,5 +1,32 @@
 # Python Agent 核心
 
+## 当前工具状态（2026-12-02）
+
+当前注册 6 个工具，Prompt 为 `evidence-investigation-v5`。下文 v2/v3/v4 记录属于历史迭代，以本节和实际工具定义为准。
+
+| 工具 | 当前能力 |
+| --- | --- |
+| get_round_context | 回合边界、首次击杀和已记录事件概况 |
+| get_event_timeline | 指定 Tick 窗口的事件 |
+| analyze_tradeability | v3 采样距离、missingDistanceEvidence、未评估射击条件、状态年龄及证据引用 |
+| get_death_context | 指定死亡前后窗口、相关采样状态、稳定事件 ID 和分页 |
+| analyze_flash_support | 闪光受影响记录、后续接触时序和启发式标签 |
+| get_analysis_capabilities | 当前 Agent 运行时的几何、烟雾与射击机会能力限制 |
+
+`analyze_flash_support` 必填 roundNumber；可选 fromTick/toTick（闭区间筛选爆闪 Tick）、playerId（投掷者或受闪者）、offset/limit（默认 10，最多 20）。先分析完整回合，再筛选爆闪，后续接触证据可能超出窗口。查看 hasMore/nextOffset 续页；同一闪光的 Evidence ID 不随分页或筛选改变。源事件索引和雷达状态变化索引分别标识，不可混用。
+
+没有匹配记录返回 insufficient_data，不证明没有闪光支持。缺少受闪记录、未知队伍或 partial 回合同样保留不充分状态；success 也只表示规则查询成功。durationMs 不是精确全白时间，flashEndTick 是估计；标签、分数未经校准，不证明闪光导致击杀。每条结果保留自身限制，未输出概率式 confidence。
+
+射击机会核查已完成：当前 AgentToolContext 未接入碰撞资产或烟雾计算器；静态几何 productionAvailable 仍为 false，坐标和碰撞分组待人工验证；烟雾需要 calibrated 配置。现有 direct-visual 计算提供候选，不构成已经验证的可射击窗口。`get_analysis_capabilities` 因此明确返回 shootingOpportunity unavailable/unknown；它是能力查询，不生成比赛证据。真正射击评估还需校准、接入及武器/视角/受闪/连续采样联合验证。
+
+```powershell
+npm run agent:run -- --match json/9214543212454230284_0.canonical-v1.json --question "第1回合记录了哪些闪光支持？查询工具并引用完整证据，区分受闪记录、后续接触与因果判断。"
+```
+
+本轮提供离线工具、跨语言桥和运行时回归验证；不将其等同于新版工具的 DeepSeek 在线回答验收。
+
+本地真实 canonical 的 24 个回合共返回 72 条闪光分析、624 条证据引用，逐条来源与分页合并检查通过。该旧数据缺少 engineSpottedTransitions 集合，工具保留可用结果并返回 radarRecordsAvailable=false / insufficient_data，不能解释为没有雷达接触。
+
 ## 运行自动存档与离线批量检查
 
 agent:run 现在默认将结果保存到 output/agent-runs/，包含调用轨迹、Provider usage、验证结果和问题/本地数据路径。每个文件使用 UTC 时间与随机 ID，不覆盖历史运行；--output-dir 可改目录。文件包含比赛片段，默认 output 被 Git 忽略。存档失败时仍输出结果，退出码为 2。
