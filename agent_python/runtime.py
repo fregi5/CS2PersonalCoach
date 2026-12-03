@@ -3,9 +3,15 @@ from copy import deepcopy
 import json
 from typing import Protocol
 from .verification import verify_references
+from .investigation import PLAN_TOOL, plan
 
-PROMPT_VERSION = "evidence-investigation-v5"
+PROMPT_VERSION = "evidence-investigation-v6"
 SYSTEM_PROMPT = (
+    "For tactical evaluation requests, first call plan_investigation to record intent, objective and scope. "
+    "This includes opening default reviews and advantage-loss investigations. Simple fact questions need no plan. "
+    "If the user's identity, round, phase or meaning is ambiguous, set clarification instead of guessing. "
+    "A match comeback is not automatically a round advantage-loss task. Do not silently correct ambiguous tactical wording. "
+    "Use template dimensions selectively as evidence warrants; unavailable tools mean capability gaps, not negative findings. "
     "Use tool evidence for match facts; cite round, tick and evidence IDs. "
     "Answer the actual question in the user's language, concisely. "
     "For simple fact questions start with the smallest relevant query. "
@@ -59,7 +65,7 @@ def run_agent(question, model: Model, tools: Tools, *, max_model_calls=8, max_to
     for value in (max_model_calls, max_tool_calls):
         if type(value) is not int or value < 1:
             raise ValueError("Budgets must be positive integers")
-    definitions = tools.definitions()
+    definitions = tools.definitions() + [deepcopy(PLAN_TOOL)]
     names = [item["name"] for item in definitions]
     if len(names) != len(set(names)):
         raise ValueError("Duplicate tool definitions")
@@ -69,12 +75,14 @@ def run_agent(question, model: Model, tools: Tools, *, max_model_calls=8, max_to
     ]
     model_calls = tool_calls = 0
     ids, cache = set(), {}
+    task = None
 
     def finish(reason, answer=None):
         result = {
             "stopReason": reason, "answer": answer, "messages": messages,
             "modelCalls": model_calls, "toolCalls": tool_calls,
             "promptVersion": PROMPT_VERSION,
+            "task": deepcopy(task),
         }
         if answer is not None:
             result["verification"] = verify_references(answer, messages)
@@ -116,6 +124,21 @@ def run_agent(question, model: Model, tools: Tools, *, max_model_calls=8, max_to
                     except (ValueError, TypeError):
                         output = failure("INVALID_ARGUMENTS", "Expected a JSON object")
                     else:
+                        if call["name"] == "plan_investigation":
+                            try:
+                                output = plan(arguments)
+                                task = output["result"]["task"]
+                            except (ValueError, TypeError):
+                                output = failure("INVALID_ARGUMENTS", "Invalid investigation task")
+                            messages.append({"role": "tool", "toolCallId": call["id"], "name": call["name"],
+                                             "content": json.dumps(output, ensure_ascii=False)})
+                            if task and task["status"] == "needs_clarification":
+                                return finish("needs_clarification", task["clarification"])
+                            continue
+                        if task and task["roundNumber"] is not None and "roundNumber" in arguments and arguments["roundNumber"] != task["roundNumber"]:
+                            output = failure("SCOPE_MISMATCH", "Tool round differs from the investigation task")
+                            messages.append({"role": "tool", "toolCallId": call["id"], "name": call["name"], "content": json.dumps(output)})
+                            continue
                         key = (call["name"], json.dumps(arguments, sort_keys=True, allow_nan=False))
                         if key in cache:
                             output = deepcopy(cache[key])
