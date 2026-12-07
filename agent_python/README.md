@@ -1,5 +1,15 @@
 # Python Agent 核心
 
+## 意图首步验收（2026-12-07）
+
+`npm run agent:eval:intent -- --list` 离线列出 10 个手写案例，覆盖默认展开、回合翻盘、整场逆转、未知玩家、歧义措辞和简单事实。它们是初始验收样例，不是已人工标注的大规模黄金集。
+
+设置本地 DEEPSEEK_API_KEY 后运行 `npm run agent:eval:intent`，或用 `--case default_explicit` 只跑一个案例。每个案例调用模型一次，使用当前生产提示词与全部工具定义，但不执行比赛工具，不发送真实 demo 内容。默认整套最多 10 次 API 调用；没有自动重试。结果逐次保存至 output/intent-evaluations，包含模型响应、规则评分、版本及用量。
+
+检查任务类型、明确回合、虚构玩家、模型是否主动澄清及简单问题是否绕过规划。不把程序自动补发澄清算成模型成功。多工具首批调用标记不符合本套首步基线；其他合理路径需人工复核。objective 是否忠实、澄清是否相关、因果是否臆测必须人工看原始响应。passed 仅表示首步结构检查通过，不代表战术正确或整个 Agent 流程通过。
+
+当前环境缺少 API Key，因此真实模型验收仍未执行；已验证评分器和现有运行时回归测试。多轮恢复暂未扩展。
+
 ## 任务解析与调查模板（2026-12-03）
 
 Prompt v6 在原有 6 个比赛工具之外，增加 Python 运行时工具 `plan_investigation`。模型针对战术问题先提交 intent（default_setup / advantage_loss / other）、objective、roundNumber、playerId、clarification。后两种身份/范围字段可为空；缺少回合的两类专项任务自动转为 needs_clarification。简单事实查询保持原有路径，不增加固定模型调用。
